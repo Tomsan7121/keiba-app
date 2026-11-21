@@ -155,6 +155,7 @@ export function validateStatsText(text) {
     need(o.kind === 'stats' || o.kind === 'demo', 'E_FIELD', '$.kind');
     need(typeof o.generated_at === 'string' && RE_GEN.test(o.generated_at), 'E_FIELD', '$.generated_at');
     need(str(o.model_version, 40) && str(o.source, 60), 'E_FIELD', '$.model_version');
+    need(o.model_ver === undefined || o.model_ver === null || o.model_ver === 'v1' || o.model_ver === 'v2', 'E_FIELD', '$.model_ver');
     checkMetrics(o.backtest_2025, '$.backtest_2025');
     if (o.validation_2026 !== null && o.validation_2026 !== undefined) checkMetrics(o.validation_2026, '$.validation_2026');
     if (o.odds_only !== null && o.odds_only !== undefined) checkOddsOnly(o.odds_only, '$.odds_only');
@@ -204,6 +205,9 @@ export function validateRecordText(text) {
       need(d.pred_generated_at < postIso(d.date, d.first_post), 'E_LATE', p + '.pred_generated_at');
       for (const k of ['n_pred', 'n_recorded', 'n_refund', 'n_no_pred', 'n_no_result']) need(cnt0(d[k]), 'E_RANGE', `${p}.${k}`);
       need(d.pred_sha256 === '' || d.pred_sha256 === null || d.pred_sha256 === undefined || (typeof d.pred_sha256 === 'string' && RE_HEX.test(d.pred_sha256)), 'E_FIELD', p + '.pred_sha256');
+      need(d.model_version === undefined || d.model_version === null || str(d.model_version, 40), 'E_FIELD', p + '.model_version');
+      need(d.bets_scheme_sha256 === undefined || d.bets_scheme_sha256 === null || (typeof d.bets_scheme_sha256 === 'string' && RE_HEX.test(d.bets_scheme_sha256)),
+        'E_FIELD', p + '.bets_scheme_sha256');
       first.set(d.date, d);
     });
     const count = new Map();
@@ -276,6 +280,7 @@ export function validatePredictionText(text) {
     need(typeof o.generated_at === 'string' && RE_GEN.test(o.generated_at), 'E_FIELD', '$.generated_at');
     need(o.asof === 'eve', 'E_FIELD', '$.asof');
     need(str(o.model_version, 40), 'E_FIELD', '$.model_version');
+    need(o.model_ver === undefined || o.model_ver === null || o.model_ver === 'v1' || o.model_ver === 'v2', 'E_FIELD', '$.model_ver');
     const th = o.threshold;
     need(num(th) && th > 0 && th < 1, 'E_RANGE', '$.threshold');
     checkBacktestBlock(o.backtest, '$.backtest');

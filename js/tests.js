@@ -3,8 +3,8 @@ import { validatePredictionText, validateStatsText, validateRecordText, places, 
 import { combos, allocate, payoutYen } from './bets.js';
 import { KEY, loadFiles, prepareImport, commitImport, sha256Hex, MAX_FILES, STATS_KEY, saveStats, loadStats, isStatsText,
   RECORD_KEY, saveRecord, loadRecord, isRecordText } from './store.js';
-import { el, pct, render, state, ITEM_LABEL, budgetOf, demoRecordOf } from './app.js';
-import { summarizeRecord, inPlace } from './record.js';
+import { el, pct, render, state, ITEM_LABEL, budgetOf, demoRecordOf, raceName, statsSource, statsVersionMismatch } from './app.js';
+import { summarizeRecord, inPlace, verLabel, dayVersion, versionsOf, filterByVersion } from './record.js';
 
 const results = [];
 async function t(name, fn) {
@@ -572,13 +572,106 @@ async function main() {
     eq(main.querySelectorAll('img').length, 0); ok(main.textContent.includes('<img src=x>'));
     ok(!main.textContent.includes('2026年検証'));
     const seg = (key, rate) => ({ key, label: key, n_races: 50, honmei_win_rate: 0.3, honmei_place_rate: rate, rows: [{ bet: 'tan', basis: 'model', n_races: 50, hit_rate: 0.3, roi: 0.777 }] });
-    state.stats = { ...statsObj, bets: [{ period: '2026年の検証（テスト）', segments: [seg('s5', 0.6111), seg('s4', 0.5222), seg('s45', 0.5666)] }] };
+    state.stats = { ...statsObj, model_version: rec.model_version, bets: [{ period: '2026年の検証（テスト）', segments: [seg('s5', 0.6111), seg('s4', 0.5222), seg('s45', 0.5666)] }] };
     render(); main = document.getElementById('main');
     for (const w of ['参考：2026年検証の3着以内率', '56.7%', '参考：2026年検証の回収率', '77.7%', '2026年の検証（テスト）']) ok(main.textContent.includes(w), w);
     state.stats = { ...state.stats, kind: 'demo' };
     render();
     ok(!document.getElementById('main').textContent.includes('参考：2026年検証'), 'デモの成績ファイルでは並べない');
     state.stats = null; state.record = null;
+  });
+  // 5d. 3周目：モデルの版（M3・M4）とレース名の欠け（Z1）
+  const twoVer = () => {
+    const o = realRec();
+    const half = Math.ceil(o.days.length / 2);
+    o.model_version = 'm1-20261119';
+    o.days.forEach((d, i) => { if (i >= half) d.model_version = 'm2-20261122'; });   // 前半は欄なし＝記録全体の版（v1）
+    return o;
+  };
+  await t('Z1：レース名の欠け（"nan" など）は空として扱う', () => {
+    for (const s of ['nan', 'NaN', ' none ', '<NA>', '', null, 5]) eq(raceName({ race_name: s }), '', String(s));
+    eq(raceName({ race_name: ' ジャパンC ' }), 'ジャパンC');
+    eq(raceName(null), '');
+  });
+  await t('Z1：race_name が "nan" の予想でも一覧・詳細に「nan」と出ない', () => {
+    const d = JSON.parse(demoText); d.races[0].race_name = 'nan';
+    state.demo = d; state.files = []; state.useDemo = true; state.dateSel = d.races[0].date; state.onlyHigh = false;
+    location.hash = '#/races'; render();
+    ok(!/\bnan\b/i.test(document.getElementById('main').textContent), '一覧');
+    location.hash = '#/race/' + d.races[0].race_id; render();
+    ok(!/\bnan\b/i.test(document.getElementById('main').textContent), '詳細');
+    state.demo = demo;
+  });
+  await t('M3：モデルの版の表示名（v1・v2・不明）', () => {
+    eq(verLabel('m2-20261122'), '2周目のモデル（v2・m2-20261122）');
+    eq(verLabel('m1-20261119'), '1周目のモデル（v1・m1-20261119）');
+    eq(verLabel('x'), 'モデル x'); eq(verLabel(undefined), 'モデル不明'); eq(verLabel(3), 'モデル不明');
+  });
+  await t('M3：model_ver は v1・v2 だけ（予想・成績とも。無いのは古いファイルとして通す）', () => {
+    for (const [v, good] of [['v1', true], ['v2', true], ['v3', false], [2, false]]) {
+      eq(validatePredictionText(JSON.stringify({ ...demo, model_ver: v })).ok, good, 'pred ' + v);
+      eq(validateStatsText(JSON.stringify({ ...statsObj, model_ver: v })).ok, good, 'stats ' + v);
+    }
+    ok(validatePredictionText(demoText).ok); ok(validateStatsText(JSON.stringify(statsObj)).ok);
+  });
+  await t('M3：成績の版と予想の版が違うと分かる（同じなら注意なし）', () => {
+    eq(statsVersionMismatch({ model_version: 'm1-a' }, { kind: 'predictions', model_version: 'm2-b' }), { stats: 'm1-a', pred: 'm2-b' });
+    eq(statsVersionMismatch({ model_version: 'm2-b' }, { kind: 'predictions', model_version: 'm2-b' }), null);
+    eq(statsVersionMismatch({ model_version: 'm2-b' }, null), null);
+    const d = JSON.parse(demoText); d.model_version = 'm2-20261122'; d.kind = 'predictions';
+    state.files = [{ name: 'yosou_test.json', data: d }]; state.useDemo = false; state.record = null;
+    state.stats = { ...statsObj, model_version: 'm1-20261119', model_ver: 'v1' };
+    location.hash = '#/stats'; render();
+    let txt = document.getElementById('main').textContent;
+    ok(txt.includes('この成績のモデル：1周目のモデル（v1・m1-20261119）'));
+    ok(document.querySelector('#main .verwarn') && txt.includes('今の予想のモデルの成績ではありません'));
+    state.stats = { ...state.stats, model_version: 'm2-20261122', model_ver: 'v2' }; render();
+    txt = document.getElementById('main').textContent;
+    ok(txt.includes('2周目のモデル（v2・m2-20261122）')); eq(document.querySelector('#main .verwarn'), null);
+    state.stats = null; state.files = []; state.useDemo = true;
+  });
+  await t('M3：成績ファイルが無くても、v2 の予想ファイルの成績（backtest）を出す', () => {
+    const d = JSON.parse(demoText); d.model_version = 'm2-20261122'; d.model_ver = 'v2'; d.kind = 'predictions';
+    d.backtest = { ...d.backtest, stats_source: 'real' };
+    state.files = [{ name: 'yosou_test.json', data: d }]; state.useDemo = false; state.stats = null; state.record = null;
+    const S = statsSource();
+    eq([S.real, S.from, S.model_version], [true, 'pred', 'm2-20261122']);
+    d.backtest.stats_source = 'demo';
+    eq(statsSource().from, 'demo', '実データでない成績は使わない');
+    state.files = []; state.useDemo = true;
+  });
+  await t('M4：記録の日ごとの版（欄なしは記録全体の版）・版ごとに分ける', () => {
+    const o = twoVer();
+    eq(dayVersion({}, o), 'm1-20261119'); eq(dayVersion({ model_version: 'm2-x' }, o), 'm2-x');
+    eq(versionsOf(o), ['m1-20261119', 'm2-20261122']);
+    const a = filterByVersion(o, 'm1-20261119'), b = filterByVersion(o, 'm2-20261122');
+    eq(a.days.length + b.days.length, o.days.length);
+    eq(a.races.length + b.races.length, o.races.length);
+    ok(b.races.every((r) => b.days.some((d) => d.date === r.date)));
+    eq(filterByVersion(o, 'all'), o);
+    ok(validateRecordText(JSON.stringify(o)).ok, '版の欄つきの記録も検査に通る');
+    const bad = JSON.parse(JSON.stringify(o)); bad.days[0].model_version = 'x'.repeat(41);
+    eq(validateRecordText(JSON.stringify(bad)).ok, false);
+    const bad2 = JSON.parse(JSON.stringify(o)); bad2.days[0].bets_scheme_sha256 = 'XYZ';
+    eq(validateRecordText(JSON.stringify(bad2)).ok, false);
+  });
+  await t('M4：記録の画面は版ごとに切り替えられ、混ぜた合計は「すべて」のときだけ（注意つき）', () => {
+    const o = twoVer();
+    state.demo = demo; state.record = o; state.recVer = null; state.stats = null; state.recSeg = 'all';
+    location.hash = '#/stats'; render();
+    let main = document.getElementById('main');
+    eq(state.recVer, 'm2-20261122', '既定は最後の版');
+    const b = filterByVersion(o, 'm2-20261122');
+    eq(main.querySelectorAll('details.recday').length, b.days.length);
+    ok(main.textContent.includes('この記録のモデル：2周目のモデル（v2・m2-20261122）'));
+    const btn = (label) => [...main.querySelectorAll('.recbox .chips button')].find((x) => x.textContent.startsWith(label));
+    btn('1周目').click(); main = document.getElementById('main');
+    eq(state.recVer, 'm1-20261119');
+    eq(main.querySelectorAll('details.recday').length, o.days.length - b.days.length);
+    btn('すべて').click(); main = document.getElementById('main');
+    eq(main.querySelectorAll('details.recday').length, o.days.length);
+    ok(main.textContent.includes('モデルの版が違う日をまとめた合計です'));
+    state.record = null; state.recVer = null; state.recSeg = 's45';
   });
   await t('記録の取り込み画面：記録が出て、それだけを消せる（予想・成績ファイルは残る）', () => {
     try {

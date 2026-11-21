@@ -165,3 +165,7 @@ table.rec tr.total th, table.rec tr.total td { font-weight: 700; }
 .rr-v { font-weight: 700; }
 .rr-h { overflow-wrap: anywhere; min-width: 0; flex: 1 1 10em; }
 .rr-f { font-weight: 700; margin-left: auto; }
+
+/* モデルの版（M3・M4） */
+.modelline { font-size: .9rem; font-weight: 600; margin: .4rem 0; overflow-wrap: anywhere; }
+

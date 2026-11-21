@@ -44,3 +44,28 @@ export function byDay(doc) {
     return { day: d, races: rs, sum: summarizeRecord(rs).all };
   });
 }
+
+// --- モデルの版（M4）。日ごとの model_version（無い古い日は記録ファイルの model_version）で分ける。v1 と v2 を混ぜない ---
+export function verLabel(mv) {
+  const s = typeof mv === 'string' ? mv : '';
+  if (s.startsWith('m2-')) return `2周目のモデル（v2・${s}）`;
+  if (s.startsWith('m1-')) return `1周目のモデル（v1・${s}）`;
+  return s ? `モデル ${s}` : 'モデル不明';
+}
+
+export function dayVersion(d, doc) {
+  return (d && typeof d.model_version === 'string' && d.model_version) || (doc && typeof doc.model_version === 'string' ? doc.model_version : '');
+}
+
+export function versionsOf(doc) {
+  const out = [];
+  for (const d of doc.days) { const v = dayVersion(d, doc); if (!out.includes(v)) out.push(v); }
+  return out;
+}
+
+export function filterByVersion(doc, mv) {
+  if (mv === null || mv === undefined || mv === 'all') return doc;
+  const days = doc.days.filter((d) => dayVersion(d, doc) === mv);
+  const ds = new Set(days.map((d) => d.date));
+  return { ...doc, days, races: doc.races.filter((r) => ds.has(r.date)) };
+}

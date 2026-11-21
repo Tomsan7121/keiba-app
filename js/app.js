@@ -3,7 +3,7 @@ import { validatePredictionText, validateRecordText } from './validate.js';
 import { loadFiles, clearAll, prepareImport, commitImport, saveFiles, MAX_FILES, loadStats, saveStats, isStatsText, clearStats,
   loadRecord, saveRecord, clearRecord, isRecordText } from './store.js';
 import { BET_TYPES, METHODS, methodsFor, maxAxis, combos, allocate, payoutYen } from './bets.js';
-import { summarizeRecord, byDay, REC_BETS, REC_SEGMENTS, FEW_RACES, inPlace } from './record.js';
+import { summarizeRecord, byDay, REC_BETS, REC_SEGMENTS, FEW_RACES, inPlace, verLabel, versionsOf, filterByVersion, dayVersion } from './record.js';
 
 export const VENUE = { '01': '札幌', '02': '函館', '03': '福島', '04': '新潟', '05': '東京', '06': '中山', '07': '中京', '08': '京都', '09': '阪神', '10': '小倉' };
 export const ITEM_LABEL = {
@@ -14,10 +14,19 @@ export const ITEM_LABEL = {
 export const EXTRA_LABEL = {
   x_mkt_p: '前日の基準オッズ', x_speed_best3: '走破タイム指数', x_days_since: '前走からの間隔', x_class_change: 'クラスの上げ下げ',
   x_early_pos: '脚質（位置取り）', x_hc_best4f: '調教（坂路）',
+  // 2周目（v2）の追加の根拠（Z5：見出しを「追加の項目」で並べない）
+  x_fuku_p: '前日の複勝オッズ', x_train: '調教（追い切り・仕上がり）', x_stable: '厩舎の調子', x_agari: '上がり3ハロン',
+  x_going_fc: '前日の馬場予想', x_race: 'レース条件', x_jrdb: 'JRDB の指数（情報・総合・人気）',
 };
+
+// Z1：レース名の欠け（空や "nan" など）は空として扱う（古い予想ファイルにも効くように画面側でも）
+export function raceName(r) {
+  const s = r && typeof r.race_name === 'string' ? r.race_name.trim() : '';
+  return ['', 'nan', 'none', 'null', '<na>'].includes(s.toLowerCase()) ? '' : s;
+}
 export const LEVEL_LABEL = { high: '自信：高', mid: '自信：中', low: '自信：低', none: '対象外' };
 
-export const state = { files: [], demo: null, demoRecord: null, useDemo: false, notice: '', flash: '', dateSel: null, onlyHigh: false, stats: null, record: null, recSeg: 's45', build: null, keepScroll: false };
+export const state = { files: [], demo: null, demoRecord: null, useDemo: false, notice: '', flash: '', dateSel: null, onlyHigh: false, stats: null, record: null, recSeg: 's45', recVer: null, build: null, keepScroll: false };
 
 // 星（★1〜★5）。古いファイル（stars なし）は null
 export function starsOfRace(r) { return Number.isInteger(r.stars) && r.stars >= 1 && r.stars <= 5 ? r.stars : null; }
@@ -71,7 +80,7 @@ function sourceBar(d) {
   if (d.kind === 'demo') {
     return el('div', { class: 'srcbar demo' }, '表示中：デモ（架空のデータ。実在のレース・馬ではありません）');
   }
-  return el('div', { class: 'srcbar' }, `表示中：取り込んだ予想（作成 ${d.generated_at.replace('T', ' ').slice(0, 16)}）・この端末の中だけに保存`);
+  return el('div', { class: 'srcbar' }, `表示中：取り込んだ予想（作成 ${d.generated_at.replace('T', ' ').slice(0, 16)}・${verLabel(d.model_version)}）・この端末の中だけに保存`);
 }
 
 function badge(level) { return el('span', { class: 'badge lv-' + level }, LEVEL_LABEL[level] || level); }
@@ -145,7 +154,7 @@ function viewRaces(root) {
         el('div', { class: 'rc-top' },
           el('span', { class: 'rc-venue' }, `${VENUE[r.venue_code] || ''}${r.race_no}R`),
           el('span', { class: 'rc-time' }, r.post_time), starBadge(r)),
-        el('div', { class: 'rc-name' }, r.race_name || '（レース名なし）'),
+        el('div', { class: 'rc-name' }, raceName(r) || '（レース名なし）'),
         el('div', { class: 'rc-sub' }, `${r.surface}${r.distance_m}m ${r.turn}回り・${r.n_declared}頭`),
         el('div', { class: 'rc-hon' }, honmeiLine(r)),
         el('div', { class: 'rc-top5' }, '上位5頭（馬番）：' + top5Of(r).map((t) => t.umaban).join('・')))));
@@ -172,7 +181,7 @@ function viewRace(root, id) {
   const r = d && d.races.find((x) => x.race_id === id);
   root.append(el('a', { class: 'back', href: '#/races' }, '← レース一覧'));
   if (!r) { root.append(el('p', { class: 'empty' }, 'レースが見つかりません。')); return; }
-  root.append(el('h2', {}, `${VENUE[r.venue_code] || ''}${r.race_no}R ${r.race_name}`),
+  root.append(el('h2', {}, `${VENUE[r.venue_code] || ''}${r.race_no}R ${raceName(r)}`.trim()),
     el('p', { class: 'muted' }, `${r.date} ${r.post_time}発走・${r.surface}${r.distance_m}m ${r.turn}回り・${r.n_declared}頭`),
     el('div', { class: 'confbox ' + (starsOfRace(r) !== null ? 'st' + starsOfRace(r) : 'lv-' + r.confidence.level) },
       el('div', {}, starBadge(r), starsOfRace(r) !== null ? el('span', { class: 'stxt' }, ` ★${starsOfRace(r)}（5段階）`) : null),
@@ -243,7 +252,7 @@ function viewBuild(root, id) {
   const b = state.build;
   const redo = () => { state.keepScroll = true; render(); };
   root.append(el('h2', {}, `組み合わせを作る：${VENUE[r.venue_code] || ''}${r.race_no}R`),
-    el('div', { class: 'muted' }, starBadge(r), ` ${r.race_name}・${r.n_declared}頭`),
+    el('div', { class: 'muted' }, starBadge(r), ` ${raceName(r) ? raceName(r) + '・' : ''}${r.n_declared}頭`),
     el('p', { class: 'warnbox' }, '選んだ馬から組み合わせと点数を数えるだけの道具です。分析の補助で、購入を勧めるものではありません。購入や外部サイトへのリンクはありません。'));
   // 券種
   root.append(el('h3', {}, '券種'), el('div', { class: 'chips wrap', role: 'group', 'aria-label': '券種' },
@@ -465,16 +474,29 @@ export function stakeBlock(bl) {
 }
 
 // 成績画面に出す中身を 1 つの形にそろえる。実際の成績は取り込んだ成績ファイル（keiba-stats/v1）からだけ（R1）
-function statsSource() {
+export function statsSource() {
   if (state.stats) {
     const s = state.stats;
-    return { real: s.kind === 'stats', label: s.kind === 'stats'
+    return { real: s.kind === 'stats', model_version: s.model_version, from: 'stats', label: s.kind === 'stats'
       ? `取り込んだ実データの成績（作成 ${s.generated_at.replace('T', ' ').slice(0, 16)}）・この端末の中だけに保存`
       : 'デモの成績ファイル（架空の数字）', b25: s.backtest_2025, v26: s.validation_2026, odds: s.odds_only, trio: s.trio, bets: s.bets, stake: s.stake, notes: s.notes };
   }
+  // M3：成績ファイルが無くても、取り込んだ予想ファイルに実データの成績（backtest）が入っていればそれを出す（v2 の予想ファイル）
+  const d = activeData();
+  if (d && d.kind === 'predictions' && d.backtest && typeof d.backtest === 'object' && d.backtest.stats_source === 'real') {
+    const b = d.backtest;
+    return { real: true, model_version: d.model_version, from: 'pred', label: '取り込んだ予想ファイルに入っている成績・この端末の中だけに保存',
+      b25: b, v26: b.validation_2026 || null, odds: b.odds_only || null, trio: null, bets: b.bets, stake: b.stake, notes: b.notes };
+  }
   const b = state.demo && state.demo.backtest;
   if (!b) return null;
-  return { real: false, label: 'デモの数字です（架空のデータで計算した動作確認用。意味はありません）', b25: b, v26: null, odds: null, trio: null, bets: b.bets, stake: b.stake, notes: b.notes };
+  return { real: false, model_version: state.demo.model_version, from: 'demo', label: 'デモの数字です（架空のデータで計算した動作確認用。意味はありません）', b25: b, v26: null, odds: null, trio: null, bets: b.bets, stake: b.stake, notes: b.notes };
+}
+
+// M3：成績の版と、表示中の予想の版が違うか（取り込んだ予想があるときだけ比べる）
+export function statsVersionMismatch(S, d) {
+  if (!S || !d || d.kind !== 'predictions' || !S.model_version || !d.model_version) return null;
+  return S.model_version === d.model_version ? null : { stats: S.model_version, pred: d.model_version };
 }
 
 // --- 実戦の記録（keiba-record/v1）。取り込んだ記録があればそれ、無ければデモの架空の記録 ---
@@ -496,9 +518,10 @@ function finishText(r) {
 }
 
 // 2026 年の検証の数字（取り込んだ成績ファイル keiba-stats/v1 の実データにあるときだけ。app/ に実数は入れない）
-function v26Segments() {
+function v26Segments(mv) {
   const s = state.stats;
   if (!s || s.kind !== 'stats' || !Array.isArray(s.bets)) return null;
+  if (mv && s.model_version !== mv) return null;     // M4：違う版の成績は並べない（「すべて」のときも出さない）
   const bl = s.bets.find((b) => b && typeof b.period === 'string' && b.period.includes('2026'));
   if (!bl || !Array.isArray(bl.segments)) return null;
   return { period: bl.period, seg: (k) => bl.segments.find((x) => x && x.key === k) || null };
@@ -512,9 +535,20 @@ export function recordBlock() {
     box.append(el('p', { class: 'muted' }, '記録がありません。パソコンで作った記録ファイル（record.json）を「取り込み」から入れると表示されます。'));
     return box;
   }
-  const doc = R.doc;
   box.append(el('div', { class: 'srcbar' + (R.real ? '' : ' demo') }, '表示中：' + R.label));
   if (!R.real) box.append(el('p', { class: 'warnbox' }, 'これはデモの記録です（架空）。実際の記録は、パソコンで作った record.json を「取り込み」から入れると表示されます。'));
+  // M4：モデルの版ごとに分けて見る（既定は最後の版。v1 と v2 を混ぜた合計は「すべて」を選んだときだけ）
+  const vers = versionsOf(R.doc);
+  if (state.recVer !== 'all' && !vers.includes(state.recVer)) state.recVer = vers.length ? vers[vers.length - 1] : 'all';
+  if (vers.length > 1) {
+    box.append(el('div', { class: 'chips wrap', role: 'group', 'aria-label': 'モデルの版' },
+      [...vers.map((v) => [v, verLabel(v)]), ['all', 'すべて（版を混ぜた合計）']].map(([k, label]) => el('button', {
+        type: 'button', class: 'chip' + (k === state.recVer ? ' on' : ''), 'aria-pressed': k === state.recVer ? 'true' : 'false',
+        onclick: () => { state.recVer = k; state.keepScroll = true; render(); } }, label))));
+    if (state.recVer === 'all') box.append(el('p', { class: 'warnbox', role: 'note' }, 'モデルの版が違う日をまとめた合計です。版ごとの成績は上のボタンで選んでください。'));
+  }
+  const doc = filterByVersion(R.doc, state.recVer);
+  box.append(el('p', { class: 'modelline' }, `この記録のモデル：${state.recVer === 'all' ? vers.map(verLabel).join('／') : verLabel(state.recVer)}`));
   const S = summarizeRecord(doc.races);
   const period = doc.days.length ? `${doc.days[0].date}〜${doc.days[doc.days.length - 1].date}（${doc.days.length}日）` : '—';
   box.append(el('p', { class: 'muted' }, `期間：${period}・記録 ${doc.races.length} レース（返還 ${S.all.n_refund}）。1点100円、組み方は凍結した決まりのまま（本命＝モデル1位、相手＝2〜4位）。`));
@@ -522,7 +556,7 @@ export function recordBlock() {
     box.append(el('p', { class: 'warnbox fewnote', role: 'note' }, `レース数が少なく、偶然で大きく上下します（いま ${S.all.n_races} レース）。数字は参考程度に見てください。`));
   }
   // 区分ごとの本命の成績
-  const v26 = v26Segments();
+  const v26 = v26Segments(state.recVer === 'all' ? '__none__' : state.recVer);
   const tb = el('tbody');
   for (const [key] of REC_SEGMENTS) {
     const g = S[key];
@@ -570,7 +604,7 @@ export function recordBlock() {
     const det = el('details', { class: 'recday' },
       el('summary', {}, el('span', { class: 'rd-d' }, day.date),
         el('span', { class: 'rd-s' }, `${races.length}R・本命1着 ${sum.n_win}・3着以内 ${sum.n_place}・単勝 ${pct(sum.bets.tan.roi, 0)}・複勝 ${pct(sum.bets.fuku.roi, 0)}`)));
-    det.append(el('p', { class: 'small' }, `予想の作成 ${day.pred_generated_at.replace('T', ' ').slice(0, 16)}（最初の発走 ${day.first_post} より前）・予想 ${day.n_pred} レース・記録 ${day.n_recorded}・返還 ${day.n_refund}・予想なし ${day.n_no_pred}・結果なし ${day.n_no_result}`));
+    det.append(el('p', { class: 'small' }, `${verLabel(dayVersion(day, R.doc))}・予想の作成 ${day.pred_generated_at.replace('T', ' ').slice(0, 16)}（最初の発走 ${day.first_post} より前）・予想 ${day.n_pred} レース・記録 ${day.n_recorded}・返還 ${day.n_refund}・予想なし ${day.n_no_pred}・結果なし ${day.n_no_result}`));
     const ul = el('ul', { class: 'recraces' });
     for (const r of races) {
       const cost = REC_BETS.reduce((a, b) => a + (r.bets[b] ? r.bets[b].cost : 0), 0);
@@ -609,6 +643,13 @@ function viewStats(root) {
   const S = statsSource();
   if (!S) { root.append(el('p', { class: 'empty' }, '成績のデータがありません。')); return; }
   root.append(el('div', { class: 'srcbar' + (S.real ? '' : ' demo') }, '表示中：' + S.label));
+  root.append(el('p', { class: 'modelline' }, `この成績のモデル：${verLabel(S.model_version)}`));
+  const mm = statsVersionMismatch(S, activeData());
+  if (mm) {
+    root.append(el('p', { class: 'warnbox verwarn', role: 'note' },
+      `注意：この成績は「${verLabel(mm.stats)}」のものです。表示中の予想は「${verLabel(mm.pred)}」なので、今の予想のモデルの成績ではありません。`
+      + '同じモデルの成績ファイルを取り込んでください。'));
+  }
   if (!S.real) {
     root.append(el('p', { class: 'warnbox' }, 'これはデモの数字です。実際の成績は、パソコンで作った成績ファイル（stats_….json）を「取り込み」から入れると表示されます。'));
   }
@@ -633,7 +674,7 @@ function viewStats(root) {
     root.append(el('h3', {}, 'オッズだけで選んだ場合との比較'));
     root.append(el('p', { class: 'muted' }, `${oo.method || ''}${oo.source ? `（出典：${oo.source}）` : ''}`));
     const tl = [];
-    if (v) tl.push(tile('モデル（2026年・自信：高）', pct(v.conf_place_rate), `${v.n_conf ?? '—'}レース・${ciText(v)}`));
+    if (v) tl.push(tile(`モデル${String(S.model_version || '').startsWith('m2-') ? 'v2' : (String(S.model_version || '').startsWith('m1-') ? 'v1' : '')}（2026年・自信：高）`,pct(v.conf_place_rate), `${v.n_conf ?? '—'}レース・${ciText(v)}`));
     for (const r of oo.rows) {
       if (!r || typeof r !== 'object') continue;
       tl.push(tile(`オッズだけ（${r.label || ''}）`, pct(r.rate), `${r.n ?? '—'}レース・${ciText(r)}${r.ret != null ? `・回収率 ${pct(r.ret)}` : ''}`));
