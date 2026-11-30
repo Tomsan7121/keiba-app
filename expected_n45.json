@@ -1,0 +1,759 @@
+{
+ "tolerance": {
+  "strings": "完全一致",
+  "prob": 0.0,
+  "ratio": 1e-09
+ },
+ "schemes": {
+  "umaren": "q70-G1",
+  "umatan": "q70-G0",
+  "sanrenpuku": "q70-G1",
+  "sanrentan": "q70-G1"
+ },
+ "main_bet": "sanrentan",
+ "tau": {
+  "q50": 0.2869606502630714,
+  "q70": 0.3335851502172826,
+  "q85": 0.37977460662240375
+ },
+ "races": [
+  {
+   "name": "A1 全券種で④",
+   "p4": 0.4127,
+   "p5": 0.3518,
+   "unstable4": 0,
+   "unstable5": 0,
+   "axis_rank": {
+    "umaren": 4,
+    "umatan": 4,
+    "sanrenpuku": 4,
+    "sanrentan": 4
+   },
+   "axis_differs_from_main": {
+    "umaren": false,
+    "umatan": false,
+    "sanrenpuku": false,
+    "sanrentan": false
+   },
+   "checks": {
+    "umaren": [
+     {
+      "rank": 4,
+      "p_top3": 0.4127,
+      "ok_p": true,
+      "ok_gate": true,
+      "ok": true
+     },
+     {
+      "rank": 5,
+      "p_top3": 0.3518,
+      "ok_p": true,
+      "ok_gate": true,
+      "ok": true
+     }
+    ],
+    "umatan": [
+     {
+      "rank": 4,
+      "p_top3": 0.4127,
+      "ok_p": true,
+      "ok_gate": true,
+      "ok": true
+     },
+     {
+      "rank": 5,
+      "p_top3": 0.3518,
+      "ok_p": true,
+      "ok_gate": true,
+      "ok": true
+     }
+    ],
+    "sanrenpuku": [
+     {
+      "rank": 4,
+      "p_top3": 0.4127,
+      "ok_p": true,
+      "ok_gate": true,
+      "ok": true
+     },
+     {
+      "rank": 5,
+      "p_top3": 0.3518,
+      "ok_p": true,
+      "ok_gate": true,
+      "ok": true
+     }
+    ],
+    "sanrentan": [
+     {
+      "rank": 4,
+      "p_top3": 0.4127,
+      "ok_p": true,
+      "ok_gate": true,
+      "ok": true
+     },
+     {
+      "rank": 5,
+      "p_top3": 0.3518,
+      "ok_p": true,
+      "ok_gate": true,
+      "ok": true
+     }
+    ]
+   },
+   "group": "main",
+   "p_top3_line_axis4": "41.27%（条件 33.36% 以上）"
+  },
+  {
+   "name": "A2 G1 は⑤・G0 は④（馬単だけ軸が違う）",
+   "p4": 0.3712,
+   "p5": 0.3409,
+   "unstable4": 1,
+   "unstable5": 0,
+   "axis_rank": {
+    "umaren": 5,
+    "umatan": 4,
+    "sanrenpuku": 5,
+    "sanrentan": 5
+   },
+   "axis_differs_from_main": {
+    "umaren": false,
+    "umatan": true,
+    "sanrenpuku": false,
+    "sanrentan": false
+   },
+   "checks": {
+    "umaren": [
+     {
+      "rank": 4,
+      "p_top3": 0.3712,
+      "ok_p": true,
+      "ok_gate": false,
+      "ok": false
+     },
+     {
+      "rank": 5,
+      "p_top3": 0.3409,
+      "ok_p": true,
+      "ok_gate": true,
+      "ok": true
+     }
+    ],
+    "umatan": [
+     {
+      "rank": 4,
+      "p_top3": 0.3712,
+      "ok_p": true,
+      "ok_gate": true,
+      "ok": true
+     },
+     {
+      "rank": 5,
+      "p_top3": 0.3409,
+      "ok_p": true,
+      "ok_gate": true,
+      "ok": true
+     }
+    ],
+    "sanrenpuku": [
+     {
+      "rank": 4,
+      "p_top3": 0.3712,
+      "ok_p": true,
+      "ok_gate": false,
+      "ok": false
+     },
+     {
+      "rank": 5,
+      "p_top3": 0.3409,
+      "ok_p": true,
+      "ok_gate": true,
+      "ok": true
+     }
+    ],
+    "sanrentan": [
+     {
+      "rank": 4,
+      "p_top3": 0.3712,
+      "ok_p": true,
+      "ok_gate": false,
+      "ok": false
+     },
+     {
+      "rank": 5,
+      "p_top3": 0.3409,
+      "ok_p": true,
+      "ok_gate": true,
+      "ok": true
+     }
+    ]
+   },
+   "group": "main",
+   "p_top3_line_axis4": "37.12%（条件 33.36% 以上）"
+  },
+  {
+   "name": "A3 主な券種は見送り・馬単だけ④",
+   "p4": 0.3853,
+   "p5": 0.2911,
+   "unstable4": 1,
+   "unstable5": 0,
+   "axis_rank": {
+    "umaren": null,
+    "umatan": 4,
+    "sanrenpuku": null,
+    "sanrentan": null
+   },
+   "axis_differs_from_main": {
+    "umaren": false,
+    "umatan": true,
+    "sanrenpuku": false,
+    "sanrentan": false
+   },
+   "checks": {
+    "umaren": [
+     {
+      "rank": 4,
+      "p_top3": 0.3853,
+      "ok_p": true,
+      "ok_gate": false,
+      "ok": false
+     },
+     {
+      "rank": 5,
+      "p_top3": 0.2911,
+      "ok_p": false,
+      "ok_gate": true,
+      "ok": false
+     }
+    ],
+    "umatan": [
+     {
+      "rank": 4,
+      "p_top3": 0.3853,
+      "ok_p": true,
+      "ok_gate": true,
+      "ok": true
+     },
+     {
+      "rank": 5,
+      "p_top3": 0.2911,
+      "ok_p": false,
+      "ok_gate": true,
+      "ok": false
+     }
+    ],
+    "sanrenpuku": [
+     {
+      "rank": 4,
+      "p_top3": 0.3853,
+      "ok_p": true,
+      "ok_gate": false,
+      "ok": false
+     },
+     {
+      "rank": 5,
+      "p_top3": 0.2911,
+      "ok_p": false,
+      "ok_gate": true,
+      "ok": false
+     }
+    ],
+    "sanrentan": [
+     {
+      "rank": 4,
+      "p_top3": 0.3853,
+      "ok_p": true,
+      "ok_gate": false,
+      "ok": false
+     },
+     {
+      "rank": 5,
+      "p_top3": 0.2911,
+      "ok_p": false,
+      "ok_gate": true,
+      "ok": false
+     }
+    ]
+   },
+   "group": "partial",
+   "p_top3_line_axis4": "38.53%（条件 33.36% 以上）"
+  },
+  {
+   "name": "A4 ④がしきい値ちょうど上（0.3336 ≥ τ）",
+   "p4": 0.3336,
+   "p5": 0.3335,
+   "unstable4": 0,
+   "unstable5": 0,
+   "axis_rank": {
+    "umaren": 4,
+    "umatan": 4,
+    "sanrenpuku": 4,
+    "sanrentan": 4
+   },
+   "axis_differs_from_main": {
+    "umaren": false,
+    "umatan": false,
+    "sanrenpuku": false,
+    "sanrentan": false
+   },
+   "checks": {
+    "umaren": [
+     {
+      "rank": 4,
+      "p_top3": 0.3336,
+      "ok_p": true,
+      "ok_gate": true,
+      "ok": true
+     },
+     {
+      "rank": 5,
+      "p_top3": 0.3335,
+      "ok_p": false,
+      "ok_gate": true,
+      "ok": false
+     }
+    ],
+    "umatan": [
+     {
+      "rank": 4,
+      "p_top3": 0.3336,
+      "ok_p": true,
+      "ok_gate": true,
+      "ok": true
+     },
+     {
+      "rank": 5,
+      "p_top3": 0.3335,
+      "ok_p": false,
+      "ok_gate": true,
+      "ok": false
+     }
+    ],
+    "sanrenpuku": [
+     {
+      "rank": 4,
+      "p_top3": 0.3336,
+      "ok_p": true,
+      "ok_gate": true,
+      "ok": true
+     },
+     {
+      "rank": 5,
+      "p_top3": 0.3335,
+      "ok_p": false,
+      "ok_gate": true,
+      "ok": false
+     }
+    ],
+    "sanrentan": [
+     {
+      "rank": 4,
+      "p_top3": 0.3336,
+      "ok_p": true,
+      "ok_gate": true,
+      "ok": true
+     },
+     {
+      "rank": 5,
+      "p_top3": 0.3335,
+      "ok_p": false,
+      "ok_gate": true,
+      "ok": false
+     }
+    ]
+   },
+   "group": "main",
+   "p_top3_line_axis4": "33.36%（条件 33.36% 以上）"
+  },
+  {
+   "name": "A5 ④がしきい値のわずか下（表示は同じ 33.36%）",
+   "p4": 0.33358,
+   "p5": 0.2804,
+   "unstable4": 0,
+   "unstable5": 0,
+   "axis_rank": {
+    "umaren": null,
+    "umatan": null,
+    "sanrenpuku": null,
+    "sanrentan": null
+   },
+   "axis_differs_from_main": {
+    "umaren": false,
+    "umatan": false,
+    "sanrenpuku": false,
+    "sanrentan": false
+   },
+   "checks": {
+    "umaren": [
+     {
+      "rank": 4,
+      "p_top3": 0.33358,
+      "ok_p": false,
+      "ok_gate": true,
+      "ok": false
+     },
+     {
+      "rank": 5,
+      "p_top3": 0.2804,
+      "ok_p": false,
+      "ok_gate": true,
+      "ok": false
+     }
+    ],
+    "umatan": [
+     {
+      "rank": 4,
+      "p_top3": 0.33358,
+      "ok_p": false,
+      "ok_gate": true,
+      "ok": false
+     },
+     {
+      "rank": 5,
+      "p_top3": 0.2804,
+      "ok_p": false,
+      "ok_gate": true,
+      "ok": false
+     }
+    ],
+    "sanrenpuku": [
+     {
+      "rank": 4,
+      "p_top3": 0.33358,
+      "ok_p": false,
+      "ok_gate": true,
+      "ok": false
+     },
+     {
+      "rank": 5,
+      "p_top3": 0.2804,
+      "ok_p": false,
+      "ok_gate": true,
+      "ok": false
+     }
+    ],
+    "sanrentan": [
+     {
+      "rank": 4,
+      "p_top3": 0.33358,
+      "ok_p": false,
+      "ok_gate": true,
+      "ok": false
+     },
+     {
+      "rank": 5,
+      "p_top3": 0.2804,
+      "ok_p": false,
+      "ok_gate": true,
+      "ok": false
+     }
+    ]
+   },
+   "group": "skip",
+   "p_top3_line_axis4": "33.36%（条件 33.36% 以上）（わずかに届かない）"
+  },
+  {
+   "name": "A6 ④⑤が同じ確率・両方条件を満たす→④",
+   "p4": 0.3627,
+   "p5": 0.3627,
+   "unstable4": 0,
+   "unstable5": 0,
+   "axis_rank": {
+    "umaren": 4,
+    "umatan": 4,
+    "sanrenpuku": 4,
+    "sanrentan": 4
+   },
+   "axis_differs_from_main": {
+    "umaren": false,
+    "umatan": false,
+    "sanrenpuku": false,
+    "sanrentan": false
+   },
+   "checks": {
+    "umaren": [
+     {
+      "rank": 4,
+      "p_top3": 0.3627,
+      "ok_p": true,
+      "ok_gate": true,
+      "ok": true
+     },
+     {
+      "rank": 5,
+      "p_top3": 0.3627,
+      "ok_p": true,
+      "ok_gate": true,
+      "ok": true
+     }
+    ],
+    "umatan": [
+     {
+      "rank": 4,
+      "p_top3": 0.3627,
+      "ok_p": true,
+      "ok_gate": true,
+      "ok": true
+     },
+     {
+      "rank": 5,
+      "p_top3": 0.3627,
+      "ok_p": true,
+      "ok_gate": true,
+      "ok": true
+     }
+    ],
+    "sanrenpuku": [
+     {
+      "rank": 4,
+      "p_top3": 0.3627,
+      "ok_p": true,
+      "ok_gate": true,
+      "ok": true
+     },
+     {
+      "rank": 5,
+      "p_top3": 0.3627,
+      "ok_p": true,
+      "ok_gate": true,
+      "ok": true
+     }
+    ],
+    "sanrentan": [
+     {
+      "rank": 4,
+      "p_top3": 0.3627,
+      "ok_p": true,
+      "ok_gate": true,
+      "ok": true
+     },
+     {
+      "rank": 5,
+      "p_top3": 0.3627,
+      "ok_p": true,
+      "ok_gate": true,
+      "ok": true
+     }
+    ]
+   },
+   "group": "main",
+   "p_top3_line_axis4": "36.27%（条件 33.36% 以上）"
+  }
+ ],
+ "need_text": {
+  "p_top3": "33.36% 以上",
+  "top3_share": "55.0% 以上",
+  "n_declared": "16 頭以下",
+  "unstable": "0 個",
+  "header_tau": "33.36%"
+ },
+ "performance_fictional": {
+  "input": {
+   "validation_2026": {
+    "n_races": 212,
+    "stake": 63600,
+    "pay": 47310,
+    "hit_races": 7,
+    "recovery": 0.7438679245283019,
+    "recovery_ci": [
+     0.4917,
+     1.0832
+    ],
+    "recovery_ex_max": 0.6611,
+    "b1": {
+     "n_races": 1450,
+     "stake": 870000,
+     "pay": 601870,
+     "recovery": 0.6918045977011494
+    },
+    "b2": {
+     "n_races": 212,
+     "stake": 63600,
+     "pay": 40130,
+     "recovery": 0.6309748427672957
+    },
+    "diff_ci_b1": [
+     -0.2133,
+     0.3971
+    ],
+    "diff_ci_b2": [
+     -0.1018,
+     0.3324
+    ]
+   },
+   "selection_2025": {
+    "n_races": 305,
+    "stake": 91500,
+    "pay": 104830,
+    "hit_races": 14,
+    "recovery": 1.1456830601092896,
+    "recovery_ci": [
+     0.8124,
+     1.5237
+    ],
+    "recovery_ex_max": 1.0372,
+    "b1": {
+     "n_races": 1561,
+     "stake": 936600,
+     "pay": 652730,
+     "recovery": 0.6969143711296177
+    },
+    "b2": {
+     "n_races": 305,
+     "stake": 91500,
+     "pay": 61170,
+     "recovery": 0.6685245901639344
+    },
+    "diff_ci_b1": [
+     0.0377,
+     0.6012
+    ],
+    "diff_ci_b2": [
+     0.1043,
+     0.7318
+    ]
+   },
+   "strong_case": {
+    "n_races": 418,
+    "stake": 125400,
+    "pay": 160730,
+    "hit_races": 37,
+    "recovery": 1.281738437001595,
+    "recovery_ci": [
+     1.0413,
+     1.5571
+    ],
+    "recovery_ex_max": 1.2236,
+    "b1": {
+     "n_races": 1561,
+     "stake": 936600,
+     "pay": 652730,
+     "recovery": 0.6969143711296177
+    },
+    "b2": {
+     "n_races": 418,
+     "stake": 125400,
+     "pay": 80010,
+     "recovery": 0.6380382775119617
+    },
+    "diff_ci_b1": [
+     -0.0412,
+     0.8124
+    ],
+    "diff_ci_b2": [
+     0.1309,
+     0.9033
+    ]
+   }
+  },
+  "display": {
+   "validation_2026": {
+    "recovery": "74.4%",
+    "recovery_note": "100% 未満",
+    "ci": "95%区間 49.2%〜108.3%",
+    "hits_note": "当たりは 7 回だけ（212 レース）。1 回の当たりで回収率が大きく動きます。最大の当たり 1 回を除くと 66.1%。",
+    "b1": "69.2%",
+    "b2": "63.1%",
+    "diff_b1": "基準1との差の95%区間 -21.3〜+39.7 ポイント：0 をまたぐので偶然の範囲",
+    "diff_b2": "基準2との差の95%区間 -10.2〜+33.2 ポイント：0 をまたぐので偶然の範囲"
+   },
+   "selection_2025": {
+    "recovery": "114.6%",
+    "recovery_note": "100% 以上。ただし 95%区間に 100% 未満を含む（偶然の範囲）",
+    "ci": "95%区間 81.2%〜152.4%",
+    "hits_note": "当たり 14 回（305 レース）。最大の当たり 1 回を除くと 103.7%。",
+    "b1": "69.7%",
+    "b2": "66.9%",
+    "diff_b1": "基準1との差の95%区間 +3.8〜+60.1 ポイント：0 より上",
+    "diff_b2": "基準2との差の95%区間 +10.4〜+73.2 ポイント：0 より上"
+   },
+   "strong_case": {
+    "recovery": "128.2%",
+    "recovery_note": "100% 以上（95%区間も 100% 以上。過去の集計で、今後を約束しません）",
+    "ci": "95%区間 104.1%〜155.7%",
+    "hits_note": "当たり 37 回（418 レース）。最大の当たり 1 回を除くと 122.4%。",
+    "b1": "69.7%",
+    "b2": "63.8%",
+    "diff_b1": "基準1との差の95%区間 -4.1〜+81.2 ポイント：0 をまたぐので偶然の範囲",
+    "diff_b2": "基準2との差の95%区間 +13.1〜+90.3 ポイント：0 より上"
+   }
+  },
+  "period_note": {
+   "selection_2025": "2025年（選んだ年）：648 通りの組み方から、この年にいちばん良かったものを選んだので、数字は良く見えやすい。",
+   "validation_2026": "2026年（検証）：組み方を固めたあとに 1 回だけ測った数字。",
+   "demo": "架空のデータ（デモの数字です）。"
+  }
+ },
+ "pct_once": {
+  "_why": "R2-L1（合格後の修正）：率は丸めずに JSON に入れ、画面で 1 回だけ丸める。架空の値（6 桁で先に丸めると 0.5635 → 56.4% になる例）",
+  "pct": [
+   {"x": 0.5634995, "d": 1, "text": "56.3%", "wrong_if_rounded_first": "56.4%"},
+   {"x": 0.33354995, "d": 2, "text": "33.35%", "wrong_if_rounded_first": "33.36%"}
+  ],
+  "note": [
+   {"r": 0.9999995, "ci": [0.5, 1.5], "note": "100% 未満"}
+  ]
+ },
+ "recovery_note_edges": [
+  {
+   "r": null,
+   "ci": null,
+   "note": "—"
+  },
+  {
+   "r": 0.9999,
+   "ci": [
+    0.61,
+    1.42
+   ],
+   "note": "100% 未満"
+  },
+  {
+   "r": 1.0,
+   "ci": [
+    0.83,
+    1.21
+   ],
+   "note": "100% 以上。ただし 95%区間に 100% 未満を含む（偶然の範囲）"
+  },
+  {
+   "r": 1.2,
+   "ci": [
+    1.0,
+    1.43
+   ],
+   "note": "100% 以上（95%区間も 100% 以上。過去の集計で、今後を約束しません）"
+  }
+ ],
+ "diff_note_edges": [
+  {
+   "ci": [
+    0.0,
+    0.2
+   ],
+   "note": "基準1との差の95%区間 +0.0〜+20.0 ポイント：0 をまたぐので偶然の範囲"
+  },
+  {
+   "ci": [
+    -0.3,
+    0.0
+   ],
+   "note": "基準1との差の95%区間 -30.0〜+0.0 ポイント：0 をまたぐので偶然の範囲"
+  },
+  {
+   "ci": [
+    -0.0004,
+    0.2
+   ],
+   "note": "基準2との差の95%区間 -0.0〜+20.0 ポイント：0 をまたぐので偶然の範囲"
+  },
+  {
+   "ci": [
+    -0.31,
+    -0.02
+   ],
+   "note": "基準2との差の95%区間 -31.0〜-2.0 ポイント：0 より下"
+  }
+ ],
+ "_note": "docs/ninki45_expected_values.json の round2 の写し（架空の値だけ。テスト用）"
+}

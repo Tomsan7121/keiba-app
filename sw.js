@@ -1,6 +1,6 @@
 // サービスワーカー：アプリ本体（HTML/CSS/JS・アイコン・デモデータ）だけを同じ版のキャッシュから返す。
 // 取り込んだ予想はキャッシュしない（端末の保存領域だけに置く）。VERSION は tools/update_sw_version.py で更新する。
-const VERSION = 'kyp-422c25205311';
+const VERSION = 'kyp-981efb780470';
 const ASSETS = [
   './',
   './index.html',
@@ -12,7 +12,9 @@ const ASSETS = [
   './js/store.js',
   './js/bets.js',
   './js/record.js',
+  './js/n45.js',
   './data/demo.json',
+  './data/demo-n45.json',
   './icons/icon-192.png',
   './icons/icon-512.png',
   './icons/icon-maskable-192.png',

@@ -169,3 +169,59 @@ table.rec tr.total th, table.rec tr.total td { font-weight: 700; }
 /* モデルの版（M3・M4） */
 .modelline { font-size: .9rem; font-weight: 600; margin: .4rem 0; overflow-wrap: anywhere; }
 
+/* 「4・5番人気」タブ（N45） */
+/* N1（2周目）：既存のタブ（20 行の nav a）は変えず、「4・5番人気」のタブだけを小さく 2 行にする */
+nav a[href="#/n45"] { flex: 0 0 auto; font-size: 12px; line-height: 1.2; padding: 4px 6px; display: flex; align-items: center; justify-content: center; }
+.n45sub { font-size: 15px; margin: 16px 0 6px; overflow-wrap: anywhere; }
+.n45partial { border-style: dashed; }
+.n45rule, .n45diff { margin: 2px 0; }
+.n45diff { color: var(--mid); font-weight: 600; }
+.n45chk { list-style: none; padding: 0; margin: 4px 0; font-size: 13px; }
+.n45pdet { margin: 8px 0; }
+.n45pdet > summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-weight: 600; font-size: 15px; overflow-wrap: anywhere; }
+.n45ptbl { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: 13px; }
+.n45ptbl th, .n45ptbl td { border-top: 1px solid var(--line); padding: 4px 3px; vertical-align: top; text-align: left; overflow-wrap: anywhere; word-break: break-word; }
+.n45ptbl thead th { font-size: 12px; color: var(--muted); }
+.n45ptbl tbody th { width: 26%; font-weight: 600; font-size: 12px; }
+.n45ptbl .n45rv { font-size: 17px; font-weight: 700; }
+.n45disc { margin: 6px 0; font-weight: 600; }
+.n45tags { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0; }
+.n45tag { font-size: 12px; border: 1px solid var(--line); border-radius: 6px; padding: 1px 6px; color: var(--muted); white-space: nowrap; }
+.n45tag.buy { border-color: var(--high); color: var(--high); font-weight: 700; }
+.n45skip { margin: 12px 0; }
+.n45skip summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-weight: 600; }
+.n45skip li { flex-direction: column; align-items: flex-start; gap: 2px; }
+.n45tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.n45tiles .tile { padding: 6px 6px; }
+.n45tiles .tv { font-size: 19px; }
+.n45cand { border-color: var(--high); border-width: 2px; }
+.n45h4 { margin: 14px 0 4px; font-size: 15px; overflow-wrap: anywhere; }
+.n45conds, .n45horses, .n45pts { list-style: none; padding: 0; margin: 0; }
+.n45cond { display: grid; grid-template-columns: 1.6em minmax(0, 1fr); column-gap: 6px; padding: 5px 0; border-top: 1px solid var(--line); font-size: 14px; }
+.n45cond .cm { grid-row: 1 / span 2; font-weight: 700; text-align: center; }
+.n45cond .cv { color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+.n45cond .cl { overflow-wrap: anywhere; }
+.n45cond.ok .cm, .n45cond.plus .cm { color: var(--high); }
+.n45cond.ng .cm, .n45cond.minus .cm { color: var(--danger); }
+.n45cond.zero .cm { color: var(--muted); }
+.n45h { display: grid; grid-template-columns: 1.6em 3em minmax(0, 1fr) 3.8em; column-gap: 6px; padding: 5px 0; border-top: 1px solid var(--line); font-size: 14px; }
+.n45h .hnm { font-weight: 700; overflow-wrap: anywhere; min-width: 0; }
+.n45h .hpp { text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; }
+.n45h .hsub { grid-column: 2 / 5; font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
+.n45h.axis { background: linear-gradient(90deg, rgba(76,194,131,.18), transparent); }
+.n45h.other .hk { color: var(--mid); font-weight: 700; }
+.n45bet { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 6px 10px; margin: 8px 0; }
+.n45bet.buy { border-color: var(--high); }
+.n45bet h4 { margin: 4px 0; font-size: 15px; }
+.n45pts li { display: grid; grid-template-columns: minmax(0, 1fr) 3.8em 2.8em 2.6em; column-gap: 6px; padding: 4px 0; border-top: 1px solid var(--line); font-size: 14px; align-items: center; }
+.n45pts .pc { font-weight: 700; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.n45pts .pp { text-align: right; font-variant-numeric: tabular-nums; }
+.n45pts .po { grid-column: 1 / 5; grid-row: 2; font-size: 12px; color: var(--muted); }
+.n45pts .pm { font-size: 12px; text-align: center; border-radius: 4px; padding: 0 2px; }
+.n45pts .pm.mid { background: var(--high); color: #fff; }
+.n45pts .pm.low { background: var(--line); color: var(--fg); }
+.n45pts .pm.high { background: var(--mid); color: #000; }
+.n45pts .pm.unknown { border: 1px dashed var(--muted); color: var(--muted); }
+.n45pts .pk { font-size: 12px; color: var(--muted); text-align: right; }
+.n45pts li.drop { opacity: .6; }
+.n45pts li.kept .pk { color: var(--high); font-weight: 700; }

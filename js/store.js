@@ -51,8 +51,11 @@ export function saveFiles(files) {
 
 export function clearAll() {
   const s = ls();
-  if (s) { s.removeItem(KEY); s.removeItem(STATS_KEY); s.removeItem(RECORD_KEY); }
+  if (s) { s.removeItem(KEY); s.removeItem(STATS_KEY); s.removeItem(RECORD_KEY); s.removeItem(N45_KEY); }
 }
+
+// 「4・5番人気」（keiba-n45/v1）の予想。最新の 1 件だけ。読み書きと検査は n45.js
+export const N45_KEY = 'kyp.v1.n45';
 
 // --- 成績 JSON（keiba-stats/v1）。最新の 1 件だけを端末の中に保存する ---
 export const STATS_KEY = 'kyp.v1.stats';

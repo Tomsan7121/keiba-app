@@ -4,6 +4,7 @@ import { loadFiles, clearAll, prepareImport, commitImport, saveFiles, MAX_FILES,
   loadRecord, saveRecord, clearRecord, isRecordText } from './store.js';
 import { BET_TYPES, METHODS, methodsFor, maxAxis, combos, allocate, payoutYen } from './bets.js';
 import { summarizeRecord, byDay, REC_BETS, REC_SEGMENTS, FEW_RACES, inPlace, verLabel, versionsOf, filterByVersion, dayVersion } from './record.js';
+import { n45, viewN45, viewN45Race, isN45Text, saveN45, loadN45, clearN45, loadN45Demo, validateN45Text, N45_OLD_MSG, N45_OLD_REMOVED } from './n45.js';
 
 export const VENUE = { '01': '札幌', '02': '函館', '03': '福島', '04': '新潟', '05': '東京', '06': '中山', '07': '中京', '08': '京都', '09': '阪神', '10': '小倉' };
 export const ITEM_LABEL = {
@@ -708,6 +709,23 @@ function viewImport(root) {
     msg.textContent = '';
     if (f.size > 5000000) { msg.textContent = '受け付けませんでした：E_SIZE（ファイルが大きすぎます）'; return; }
     const text = await f.text();
+    if (isN45Text(text)) {
+      // 「4・5番人気」の予想（cli n45_predict が出す yosou_n45_….json）。最新の 1 件だけを端末に保存する
+      const v = validateN45Text(text);
+      if (!v.ok) { msg.textContent = v.code === 'E_OLD_SCHEMA' ? N45_OLD_MSG : `受け付けませんでした：4・5番人気の予想ファイルの形が正しくありません（${v.code}・場所 ${v.path}）。今のデータはそのままです。`; input.value = ''; return; }
+      if (n45.file && !window.confirm('今ある「4・5番人気」の予想を、このファイルで置き換えますか？')) { msg.textContent = '取り込みをやめました。'; input.value = ''; return; }
+      try {
+        const r = saveN45(text);
+        if (!r.ok) { msg.textContent = `受け付けませんでした：${r.code}（場所 ${r.path}）。デモのファイルは取り込めません。`; input.value = ''; return; }
+        n45.file = r.file;
+        n45.useDemo = false;
+        state.flash = `「4・5番人気」の予想を取り込みました（${r.file.data.races.length} レース）。「4・5番人気」で見られます。`;
+        render();
+      } catch (e) {
+        msg.textContent = '保存できませんでした：' + e.message;
+      }
+      return;
+    }
     if (isRecordText(text)) {
       // 実戦の記録（pipeline の `cli record` が出す record.json）。新しいファイルで丸ごと入れ替える
       const v = validateRecordText(text);
@@ -757,7 +775,7 @@ function viewImport(root) {
     }
     input.value = '';
   });
-  root.append(el('label', { class: 'filebtn', for: 'file' }, 'ファイルを選ぶ（yosou_….json・stats_….json・record.json）'), input, msg);
+  root.append(el('label', { class: 'filebtn', for: 'file' }, 'ファイルを選ぶ（yosou_….json・yosou_n45_….json・stats_….json・record.json）'), input, msg);
   root.append(el('h3', {}, `保存済み（${state.files.length} / ${MAX_FILES}）`));
   const ul = el('ul', { class: 'files' });
   for (const f of state.files) {
@@ -808,17 +826,34 @@ function viewImport(root) {
     ur.append(el('li', { class: 'muted' }, 'まだありません（成績の画面はデモの記録を表示します）。新しい record.json を取り込むと丸ごと入れ替わります。'));
   }
   root.append(ur);
+  // 「4・5番人気」の予想（yosou_n45_….json）
+  root.append(el('h3', {}, '4・5番人気の予想（yosou_n45_….json）'));
+  const un = el('ul', { class: 'files', id: 'n45files' });
+  if (n45.file) {
+    const nd = [...new Set(n45.file.data.races.map((r) => r.date))].sort();
+    un.append(el('li', {}, el('span', {}, `${nd.join('、') || '—'}（${n45.file.data.races.length} レース・作成 ${String(n45.file.data.generated_at).slice(0, 16).replace('T', ' ')}）`),
+      el('button', { type: 'button', class: 'small-btn', onclick: () => {
+        if (!window.confirm('「4・5番人気」の予想を端末から消しますか？（ほかの予想は消えません）')) return;
+        clearN45();
+        n45.file = null;
+        render();
+      } }, '消す')));
+  } else {
+    un.append(el('li', { class: 'muted' }, 'まだありません（「4・5番人気」の画面はデモを表示します）。'));
+  }
+  root.append(un);
   root.append(el('label', { class: 'toggle' },
     el('input', { type: 'checkbox', checked: state.useDemo || !state.files.length, disabled: !state.files.length,
       onchange: (e) => { state.useDemo = e.target.checked; render(); } }), ' デモ（架空データ）のレースを表示する（成績ファイルの表示は変わりません）'));
   root.append(el('button', { type: 'button', class: 'danger', onclick: () => {
-    if (!window.confirm('すべての予想・成績ファイル・実戦の記録を端末から消します。元に戻せません。よろしいですか？')) return;
+    if (!window.confirm('すべての予想・成績ファイル・実戦の記録・4・5番人気の予想を端末から消します。元に戻せません。よろしいですか？')) return;
     clearAll();
     state.files = [];
     state.stats = null;
     state.record = null;
+    n45.file = null;
     render();
-  } }, 'すべての予想と成績ファイルを端末から消す（実戦の記録も）'));
+  } }, 'すべての予想と成績ファイルを端末から消す（実戦の記録・4・5番人気の予想も）'));
 }
 
 const DISCLAIMER = 'このアプリは分析の補助です。的中を保証するものではありません。馬券の購入は自己責任で。20歳未満は馬券を購入できません。';
@@ -831,9 +866,9 @@ function emergencyBox(main, err) {
   // 画面の途中で問題が起きても、消す手段と説明は必ず出す
   main.append(el('div', { class: 'warnbox', role: 'alert' }, 'この画面を表示できませんでした。保存データが壊れている可能性があります。（' + String(err && err.message ? err.message : err) + '）'),
     el('button', { type: 'button', class: 'danger', onclick: () => {
-      if (!window.confirm('すべての予想・成績ファイル・実戦の記録を端末から消します。元に戻せません。よろしいですか？')) return;
-      clearAll(); state.files = []; state.stats = null; state.record = null; state.useDemo = false; location.hash = '#/races'; render();
-    } }, 'すべての予想と成績ファイルを端末から消す（実戦の記録も）'));
+      if (!window.confirm('すべての予想・成績ファイル・実戦の記録・4・5番人気の予想を端末から消します。元に戻せません。よろしいですか？')) return;
+      clearAll(); state.files = []; state.stats = null; state.record = null; state.useDemo = false; n45.file = null; location.hash = '#/races'; render();
+    } }, 'すべての予想と成績ファイルを端末から消す（実戦の記録・4・5番人気の予想も）'));
 }
 
 export function render() {
@@ -847,7 +882,9 @@ export function render() {
     const view = el('div');
     main.append(view);
     try {
-      if (h.startsWith('#/race/')) viewRace(view, safeDecode(h.slice(7)));
+      if (h.startsWith('#/n45/race/')) viewN45Race(view, safeDecode(h.slice(11)));
+      else if (h.startsWith('#/n45')) viewN45(view, render);
+      else if (h.startsWith('#/race/')) viewRace(view, safeDecode(h.slice(7)));
       else if (h.startsWith('#/build/')) viewBuild(view, safeDecode(h.slice(8)));
       else if (h.startsWith('#/stats')) viewStats(view);
       else if (h.startsWith('#/import')) viewImport(view);
@@ -914,7 +951,12 @@ export async function start() {
   const rc = loadRecord();
   state.record = rc.record;
   if (rc.removed) state.notice = (state.notice ? state.notice + ' ' : '') + '保存されていた実戦の記録が壊れていたので消しました。もう一度取り込んでください。';
+  const nf = loadN45();
+  n45.file = nf.file;
+  if (nf.removed) state.notice = (state.notice ? state.notice + ' ' : '') + '保存されていた「4・5番人気」の予想が壊れていたので消しました。もう一度取り込んでください。';
+  if (nf.old) state.notice = (state.notice ? state.notice + ' ' : '') + N45_OLD_REMOVED;
   await loadDemo();
+  await loadN45Demo();
   window.addEventListener('hashchange', render);
   render();
   setupSW();

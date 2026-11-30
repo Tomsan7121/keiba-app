@@ -2,7 +2,9 @@
 import { validatePredictionText, validateStatsText, validateRecordText, places, levelOf, starsOf } from './validate.js';
 import { combos, allocate, payoutYen } from './bets.js';
 import { KEY, loadFiles, prepareImport, commitImport, sha256Hex, MAX_FILES, STATS_KEY, saveStats, loadStats, isStatsText,
-  RECORD_KEY, saveRecord, loadRecord, isRecordText } from './store.js';
+  RECORD_KEY, saveRecord, loadRecord, isRecordText, N45_KEY, clearAll } from './store.js';
+import { n45, validateN45Text, saveN45, loadN45, clearN45, isN45Text, recoveryNote, diffNote, hitsNote, ciText, condLine, pctN,
+  N45_OLD_MSG, PERIOD_NOTE, otherRulesText, anyBuy } from './n45.js';
 import { el, pct, render, state, ITEM_LABEL, budgetOf, demoRecordOf, raceName, statsSource, statsVersionMismatch } from './app.js';
 import { summarizeRecord, inPlace, verLabel, dayVersion, versionsOf, filterByVersion } from './record.js';
 
@@ -693,7 +695,353 @@ async function main() {
     }
   });
 
+  // 5c. 「4・5番人気」タブ（N45）
+  const n45Text = await (await fetch('./data/demo-n45.json', { cache: 'no-cache' })).text();
+  const n45Demo = JSON.parse(n45Text);
+  const savedN45 = (() => { try { return localStorage.getItem(N45_KEY); } catch (e) { return null; } })();
+  const okRace = (o) => o.races.find((r) => r.status === 'ok' && r.axis.ok);
+  const mut = (fn) => { const o = JSON.parse(n45Text); fn(o); return validateN45Text(JSON.stringify(o)); };
+  await t('N45：デモ JSON が検査に通る・demo=true・免責あり', () => {
+    const r = validateN45Text(n45Text); ok(r.ok, `${r.code} ${r.path}`);
+    eq(n45Demo.demo, true); ok(n45Demo.disclaimer.includes('購入を勧め'));
+    ok(n45Demo.races.some((r) => r.status === 'ok' && r.axis.ok) && n45Demo.races.some((r) => r.status === 'ok' && !r.axis.ok) && n45Demo.races.some((r) => r.status === 'none'));
+  });
+  await t('N45：壊れた JSON・schema 違い・確率 1.2・axis.rank=3・combo 不正・並び違い・重複・rank 4 が2頭・印の不正（Python と同じコード）', () => {
+    eq(validateN45Text('{').code, 'E_PARSE');
+    eq(mut((o) => { o.schema = 'keiba/v1'; }).code, 'E_SCHEMA');
+    eq(mut((o) => { o.asof = 'final'; }).code, 'E_SCHEMA');
+    const p = mut((o) => { okRace(o).horses[0].p_top3 = 1.2; }); eq(p.code, 'E_PROB'); ok(p.path.endsWith('.p_top3'), p.path);
+    eq(mut((o) => { okRace(o).axis.rank = 3; }).code, 'E_AXIS');
+    eq(mut((o) => { Object.values(okRace(o).bets)[0].points[0].combo = '1-2'; }).code, 'E_COMBO');
+    eq(mut((o) => { const x = okRace(o).bets.umaren.points[0]; x.combo = x.combo.split('-').reverse().join('-'); }).code, 'E_COMBO');
+    eq(mut((o) => { const b = okRace(o).bets.umaren; b.points[1].combo = b.points[0].combo; }).code, 'E_COMBO');
+    eq(mut((o) => { const r = okRace(o); r.horses[0].rank = r.horses[0].rank !== 4 ? 4 : 1; }).code, 'E_RANK');
+    eq(mut((o) => { Object.values(okRace(o).bets)[0].points[0].chuana = 'x'; }).code, 'E_CHUANA');
+    eq(validateN45Text(' '.repeat(5000001)).code, 'E_SIZE');
+    eq(validateN45Text(null).ok, false);
+  });
+  await t('N45：デモは取り込めない・実データの形は保存でき、起動時に項目ごとに検査', () => {
+    try {
+      eq(saveN45(n45Text).ok, false);
+      const real = JSON.parse(n45Text); real.demo = false;
+      const r = saveN45(JSON.stringify(real)); ok(r.ok);
+      eq(loadN45().file.data.races.length, real.races.length);
+      localStorage.setItem(N45_KEY, '{壊れた'); eq(loadN45().removed, 1); eq(localStorage.getItem(N45_KEY), null);
+      localStorage.setItem(N45_KEY, JSON.stringify({ imported_at: 5, data: real })); eq(loadN45().removed, 1);
+      const bad = JSON.parse(JSON.stringify(real)); okRace(bad).horses[0].p_win = -1;
+      localStorage.setItem(N45_KEY, JSON.stringify({ imported_at: 'x', data: bad })); eq(loadN45().removed, 1);
+      localStorage.setItem(N45_KEY, JSON.stringify({ imported_at: 'x', data: n45Demo })); eq(loadN45().removed, 1);   // デモの保存は消す
+    } finally { clearN45(); }
+  });
+  await t('N45：一覧に免責・軸にできるレース・見送り・成績（候補と基準1・基準2を同じ大きさで）', () => {
+    n45.demo = n45Demo; n45.file = null; n45.useDemo = false; n45.date = '2026-12-05';
+    location.hash = '#/n45'; render();
+    const main = document.getElementById('main');
+    const txt = main.textContent;
+    for (const w of ['分析の補助で、購入を勧めたり的中を約束するものではありません', '軸にできる', '見送り', '基準1', '基準2', '95%区間', '最大の当たり 1 回を除く', 'デモ', '一部の券種だけ軸あり']) ok(txt.includes(w), w);
+    ok(main.querySelectorAll('#n45list .racecard').length >= 1);
+    ok(main.querySelectorAll('#n45partial .racecard').length >= 1);
+    const tbls = main.querySelectorAll('.n45ptbl');
+    eq(tbls.length, 4);
+    for (const tb of tbls) for (const tr of tb.querySelectorAll('tr')) eq(tr.children.length, 3);
+  });
+  await t('N45：下のタブに「4・5番人気」がある（index.html、2 行・読み上げは 4・5番人気）', async () => {
+    const html = await (await fetch('./index.html', { cache: 'no-cache' })).text();
+    ok(html.includes('<a href="#/n45" aria-label="4・5番人気">4・5<br>番人気</a>'));
+  });
+  await t('N45：日付を切り替えると一覧が変わる', () => {
+    n45.demo = n45Demo; location.hash = '#/n45'; render();
+    const chips = [...document.querySelectorAll('#main .chip')];
+    ok(chips.length === 2);
+    chips[0].click();
+    eq(n45.date, [...new Set(n45Demo.races.map((r) => r.date))].sort()[0]);
+  });
+  await t('N45：レース詳細に ✓/✗ の条件・相手の人気と確率・買い目・中穴の印・推定払戻', () => {
+    n45.demo = n45Demo;
+    const r = okRace(n45Demo);
+    location.hash = '#/n45/race/' + r.race_id; render();
+    const main = document.getElementById('main');
+    const txt = main.textContent;
+    for (const w of ['軸にできる理由', '✓', '3着以内', '2着以内', '1着', '馬連', '三連単', '推定', '前日', '基準オッズ']) ok(txt.includes(w), w);
+    ok(main.querySelectorAll('.n45cond').length === r.conditions.length);
+    ok(main.querySelectorAll('.n45h').length === r.horses.length);
+    ok(main.querySelectorAll('.n45h.axis').length === 1);
+    ok([...main.querySelectorAll('.n45pts .pm')].every((x) => ['安い', '中穴', '大穴', '不明'].includes(x.textContent)));
+    ok(txt.includes('20歳未満'));
+  });
+  await t('N45：見送りのレースは理由を出し、落ちない／無いレースは「見つかりません」', () => {
+    n45.demo = n45Demo;
+    const r = n45Demo.races.find((x) => x.status === 'ok' && !x.axis.ok);
+    location.hash = '#/n45/race/' + r.race_id; render();
+    ok(document.getElementById('main').textContent.includes('軸にできない'));
+    location.hash = '#/n45/race/000000000000'; render();
+    ok(document.getElementById('main').textContent.includes('見つかりません'));
+  });
+  await t('N45：馬名・レース名は textContent（HTML として解釈しない）', () => {
+    const o = JSON.parse(n45Text);
+    const r = okRace(o);
+    r.name = '<img src=x id=xssA>'; r.horses[0].name = '<script id=xssB>bad()</script>';
+    eq(validateN45Text(JSON.stringify(o)).ok, true);
+    n45.demo = o;
+    location.hash = '#/n45/race/' + r.race_id; render();
+    const main = document.getElementById('main');
+    eq(main.querySelector('#xssA'), null); eq(main.querySelector('#xssB'), null);
+    ok(main.textContent.includes('<img src=x id=xssA>'));
+    n45.demo = n45Demo;
+  });
+  await t('N45：取り込み画面に 4・5番人気の欄、全部消すで N45 も消える', () => {
+    const real = JSON.parse(n45Text); real.demo = false;
+    const keep = Object.fromEntries([KEY, STATS_KEY, RECORD_KEY].map((k) => [k, localStorage.getItem(k)]));   // 端末の保存データを守る
+    try {
+      const r = saveN45(JSON.stringify(real)); n45.file = r.file;
+      location.hash = '#/import'; render();
+      ok(document.getElementById('main').textContent.includes('4・5番人気の予想'));
+      clearAll();
+      eq(localStorage.getItem(N45_KEY), null);
+    } finally {
+      n45.file = null; clearN45();
+      for (const [k, v] of Object.entries(keep)) { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); }
+    }
+  });
+  await t('N45：データが無いときも免責と案内を出して落ちない', () => {
+    n45.demo = null; n45.file = null; location.hash = '#/n45'; render();
+    const txt = document.getElementById('main').textContent;
+    ok(txt.includes('データがありません') && txt.includes('購入を勧め'));
+    n45.demo = n45Demo;
+  });
+  // ---- 2周目（15 章）。期待値は docs/ninki45_expected_values.json の round2 の写し（app/expected_n45.json、架空の値だけ）
+  const r2 = await (await fetch('./expected_n45.json', { cache: 'no-cache' })).json();
+  const grp = (o, g, differs) => o.races.find((r) => r.group === g && (differs === undefined || r.bets.umatan.axis_differs === differs));
+  await t('N45 2周目：デモは v2・凍結と同じ形（主な券種 三連単・τ 33.36%）・main／partial／skip／対象外・馬単だけ軸が違うレースがある', () => {
+    eq(n45Demo.schema, 'keiba-n45/v2'); eq(n45Demo.main_bet, 'sanrentan');
+    eq(n45Demo.schemes.umatan.axis_rule, 'q70-G0'); eq(n45Demo.schemes.sanrentan.candidate, 'SA2_3-q70-G1-M1-eN');
+    eq(pctN(n45Demo.axis_rule.tau, 2), '33.36%');
+    ok(grp(n45Demo, 'main') && grp(n45Demo, 'partial') && grp(n45Demo, 'skip') && grp(n45Demo, 'main', true) && n45Demo.races.some((r) => r.status === 'none'));
+    for (const s of Object.values(n45Demo.performance.validation_2026.by_bet)) ok(s.recovery < 1, '2026 側は 100% 未満');
+  });
+  await t('N45 2周目 T-H1-3：条件の行の文（丸めない確率・τ ちょうど上／わずかに下）', () => {
+    const tau = r2.tau.q70;
+    for (const c of r2.races) eq(condLine({ key: 'p_top3', value: c.p4, need: r2.need_text.p_top3, ok: c.p4 >= tau }), c.p_top3_line_axis4, c.name);
+    eq(condLine({ key: 'unstable', value: 0, need: r2.need_text.unstable, ok: true }), '0 個（条件 0 個）');
+    eq(condLine({ key: 'n_declared', value: 14, need: r2.need_text.n_declared, ok: true }), '14 頭（条件 16 頭以下）');
+    eq(condLine({ key: 'top3_share', value: 0.5712, need: r2.need_text.top3_share, ok: true }), '57.1%（条件 55.0% 以上）');
+  });
+  await t('N45 2周目 T-H1-4：V1〜V10（Python と同じコード）', () => {
+    const v1 = mut((o) => { o.schema = 'keiba-n45/v1'; }); eq([v1.code, v1.path], ['E_OLD_SCHEMA', '$.schema']);
+    eq(mut((o) => { grp(o, 'main').bets.umatan.axis_rule = 'q70-G1'; }).code, 'E_AXIS');
+    eq(mut((o) => { grp(o, 'partial').bets.umatan.axis_rank = 5; }).code, 'E_AXIS');
+    eq(mut((o) => { grp(o, 'partial').bets.sanrentan.buy = true; }).code, 'E_AXIS');
+    eq(mut((o) => { const b = grp(o, 'partial').bets.umatan; b.buy = true; b.axis_rank = null; b.axis_umaban = null; }).code, 'E_AXIS');
+    eq(mut((o) => {
+      const r = grp(o, 'main'); const b = r.bets.umaren; const um = b.axis_umaban;
+      const others = r.horses.map((h) => h.umaban).filter((u) => u !== um).sort((a, c) => a - c);
+      const used = new Set(b.points.map((x) => x.combo));
+      for (const a of others) for (const c of others) { const cb = `${String(a).padStart(2, '0')}-${String(c).padStart(2, '0')}`; if (a < c && !used.has(cb)) { b.points[0].combo = cb; return; } }
+    }).code, 'E_COMBO');
+    eq(mut((o) => { const r = grp(o, 'main'); r.axis.rank = 9 - r.axis.rank; r.axis.umaban = r.horses.find((h) => h.rank === r.axis.rank).umaban; }).code, 'E_AXIS');
+    eq(mut((o) => { grp(o, 'skip').group = 'main'; }).code, 'E_AXIS');
+    eq(mut((o) => { grp(o, 'main').bets.umaren.axis_checks.pop(); }).code, 'E_FIELD');
+    eq(mut((o) => { grp(o, 'main').bets.umaren.axis_checks[1].rank = 4; }).code, 'E_FIELD');
+    eq(mut((o) => { grp(o, 'main').horses[0].axis_for = ['wide']; }).code, 'E_FIELD');
+    const v10 = validateN45Text(n45Text); ok(v10.ok, `${v10.code} ${v10.path}`);
+  });
+  await t('N45 2周目 T-M1-8：成績の値の範囲（区間の 2 つ目・lo ≤ hi・負の下限・当たり > レース数・100 円単位）', () => {
+    const b = (o) => o.performance.validation_2026.by_bet.sanrentan;
+    eq(mut((o) => { b(o).diff_ci_b1 = [0.1, 'zz']; }).code, 'E_PERF');
+    eq(mut((o) => { b(o).diff_ci_b1 = [0.3, 0.1]; }).code, 'E_PERF');
+    eq(mut((o) => { b(o).diff_ci_b2 = [0.1, 200]; }).code, 'E_PERF');
+    eq(mut((o) => { b(o).recovery_ci = [-0.1, 1]; }).code, 'E_PERF');
+    eq(mut((o) => { b(o).hit_races = b(o).n_races + 1; }).code, 'E_PERF');
+    eq(mut((o) => { b(o).stake = 150; }).code, 'E_PERF');
+    eq(mut((o) => { b(o).candidate = 'X'; }).code, 'E_PERF');
+    eq(mut((o) => { o.performance.validation_note = 'x'; }).code, 'E_PERF');
+  });
+  await t('N45 2周目 T-M1-5・6：成績の文言（架空 3 例・境目）', () => {
+    const inp = r2.performance_fictional.input; const disp = r2.performance_fictional.display;
+    for (const k of Object.keys(inp)) {
+      const x = inp[k]; const w = disp[k];
+      eq(pctN(x.recovery), w.recovery, k); eq(recoveryNote(x.recovery, x.recovery_ci), w.recovery_note, k);
+      eq('95%区間 ' + ciText(x.recovery_ci), w.ci, k); eq(hitsNote(x.hit_races, x.n_races, x.recovery_ex_max), w.hits_note, k);
+      eq(pctN(x.b1.recovery), w.b1, k); eq(pctN(x.b2.recovery), w.b2, k);
+      eq(diffNote(x.diff_ci_b1, '基準1'), w.diff_b1, k); eq(diffNote(x.diff_ci_b2, '基準2'), w.diff_b2, k);
+    }
+    for (const c of r2.recovery_note_edges) eq(recoveryNote(c.r, c.ci), c.note);
+    for (const c of r2.diff_note_edges) eq(diffNote(c.ci, c.note.startsWith('基準1') ? '基準1' : '基準2'), c.note);
+    for (const k of ['selection_2025', 'validation_2026', 'demo']) eq(PERIOD_NOTE[k], r2.performance_fictional.period_note[k]);
+  });
+  await t('N45 2周目 M1：成績の表は 2026 年が先・単独の「100% 以上」を出さない・デモは「架空」の文だけ', () => {
+    const o = JSON.parse(n45Text);
+    const strong = r2.performance_fictional.input.strong_case;
+    o.performance.selection_2025.by_bet.sanrentan = { ...o.performance.selection_2025.by_bet.sanrentan, ...strong, b1: { ...o.performance.selection_2025.by_bet.sanrentan.b1, ...strong.b1 }, b2: { ...o.performance.selection_2025.by_bet.sanrentan.b2, ...strong.b2 } };
+    n45.demo = o; n45.date = null; location.hash = '#/n45'; render();
+    const main = document.getElementById('main');
+    const tb = main.querySelector('.n45ptbl');
+    const hd = [...tb.querySelectorAll('thead th')].map((x) => x.textContent);
+    ok(hd[1].startsWith('2026年（検証）') && hd[2].startsWith('2025年（選んだ年）'), hd.join('|'));
+    ok(tb.textContent.includes('100% 以上（95%区間も 100% 以上。過去の集計で、今後を約束しません）'));
+    ok(![...main.querySelectorAll('*')].some((e) => e.children.length === 0 && e.textContent.trim() === '100% 以上'));
+    ok(main.textContent.includes(PERIOD_NOTE.demo) && !main.textContent.includes(PERIOD_NOTE.selection_2025));
+    n45.demo = n45Demo;
+  });
+  await t('N45 2周目 15-6(d)：2026 年の数字が無いときは「—」と理由／どちらも無いときは「成績の数字がありません。」', () => {
+    const o = JSON.parse(n45Text);
+    o.performance.selection_2025.kind = 'selection_2025'; o.performance.validation_2026 = null; o.performance.validation_note = '2026 年の検証の結果ファイルがまだありません';
+    ok(validateN45Text(JSON.stringify(o)).ok);
+    n45.demo = o; location.hash = '#/n45'; render();
+    let txt = document.getElementById('main').textContent;
+    ok(txt.includes('2026 年の検証の数字はありません（2026 年の検証の結果ファイルがまだありません）'));
+    ok(txt.includes(PERIOD_NOTE.selection_2025));
+    o.performance = null; n45.demo = o; render();
+    txt = document.getElementById('main').textContent;
+    ok(txt.includes('成績の数字がありません。'));
+    n45.demo = n45Demo;
+  });
+  await t('N45 2周目：馬単だけ軸が違うレース・一部の券種だけ軸ありのレースの詳細', () => {
+    n45.demo = n45Demo;
+    const a2 = grp(n45Demo, 'main', true);
+    location.hash = '#/n45/race/' + a2.race_id; render();
+    let txt = document.getElementById('main').textContent;
+    ok(txt.includes('この券種の軸の決め方：3着以内の確率 33.36% 以上・条件なし'));
+    ok(txt.includes('この券種の軸の決め方：3着以内の確率 33.36% 以上・状態の条件（休み明け・距離延長・斤量・降級なし）'));
+    ok(txt.includes('（主な券種の軸と違います）'));
+    const a3 = grp(n45Demo, 'partial');
+    location.hash = '#/n45/race/' + a3.race_id; render();
+    txt = document.getElementById('main').textContent;
+    ok(txt.includes('主な券種（三連単）の決め方では軸にできない（見送り）。'));
+    ok(txt.includes('馬単は 3着以内の確率 33.36% 以上・条件なし で軸あり：'));
+    ok(txt.includes('この券種の決め方では軸にできない（見送り）'));
+    ok(/④ 確率 \d+\.\d\d% [✓✗]・条件 [✓✗]/.test(txt));
+    location.hash = '#/n45'; n45.date = '2026-12-05'; render();
+    const tags = [...document.querySelectorAll('#n45list .n45tag')].map((x) => x.textContent);
+    ok(tags.some((x) => /^馬単：(買い目あり|見送り)（軸[④⑤]）$/.test(x)), tags.join('|'));
+  });
+  // ---- 合格後の修正（レビュー 2周目の低 3 件）
+  await t('合格後 R2-L1：率は画面で 1 回だけ丸める（先に 6 桁で丸めると違う値になる例・100% の境目）', () => {
+    const pc = r2.pct_once;
+    for (const c of pc.pct) {
+      eq(pctN(c.x, c.d), c.text);
+      if (c.wrong_if_rounded_first) eq(pctN(Number(c.x.toFixed(6)), c.d), c.wrong_if_rounded_first);   // 二重に丸めたときの誤り（直す前の作り）
+    }
+    for (const c of pc.note) eq(recoveryNote(c.r, c.ci), c.note);
+    eq(hitsNote(3, 498, pc.pct[0].x), `当たりは 3 回だけ（498 レース）。1 回の当たりで回収率が大きく動きます。最大の当たり 1 回を除くと ${pc.pct[0].text}。`);
+    // 丸めていない率の JSON も検査に通り、表にそのまま 1 回の丸めで出る
+    const o = JSON.parse(n45Text);
+    const s = o.performance.validation_2026.by_bet.sanrentan;
+    s.recovery_ex_max = pc.pct[0].x;
+    ok(validateN45Text(JSON.stringify(o)).ok);
+    n45.demo = o; n45.date = null; location.hash = '#/n45'; render();
+    const txt = document.getElementById('main').textContent;
+    ok(txt.includes(`最大の当たり 1 回を除くと ${pc.pct[0].text}`) && !txt.includes(`最大の当たり 1 回を除くと ${pc.pct[0].wrong_if_rounded_first}`));
+    n45.demo = n45Demo;
+  });
+  await t('合格後 R2-L2：一部の券種だけ軸ありの段は、買い目のあるレースだけ開き、どの券種も買い目なしのレースは同じ段の中でたたむ', () => {
+    n45.demo = n45Demo; n45.file = null; n45.useDemo = false; n45.date = '2026-12-05';
+    location.hash = '#/n45'; render();
+    const main = document.getElementById('main');
+    const day = n45Demo.races.filter((r) => r.date === '2026-12-05' && r.group === 'partial');
+    const buy = day.filter(anyBuy); const nob = day.filter((r) => !anyBuy(r));
+    ok(buy.length >= 1 && nob.length >= 1, 'デモに両方ある');
+    const open = [...main.querySelectorAll('#n45partial .racecard')].map((a) => a.getAttribute('href').split('/').pop());
+    eq(open.sort(), buy.map((r) => r.race_id).sort());
+    const det = main.querySelector('#n45partialNoBuy');
+    ok(det && det.tagName === 'DETAILS' && !det.open);
+    eq(det.querySelector('summary').textContent, `軸はあるが、どの券種も買い目なし（${nob.length}）`);
+    eq([...det.querySelectorAll('a')].map((a) => a.getAttribute('href').split('/').pop()).sort(), nob.map((r) => r.race_id).sort());
+    ok(det.textContent.includes('は軸ありだが、買う条件（期待回収率など）に届かず見送り'));
+    ok(main.textContent.includes(`一部の券種だけ軸あり ${day.length}（うち買い目あり ${buy.length}）`));
+    // 見送り（skip）の段には partial を入れない（15-6(b) の段は変えない）
+    const skipLinks = [...main.querySelectorAll('details.n45skip:not(#n45partialNoBuy) a')].map((a) => a.getAttribute('href').split('/').pop());
+    ok(!skipLinks.some((id) => day.some((r) => r.race_id === id)));
+    // 買い目のある partial が無い日：開いた段の代わりに文を出す
+    const o = JSON.parse(n45Text);
+    o.races = o.races.filter((r) => !(r.group === 'partial' && anyBuy(r)));
+    n45.demo = o; n45.date = '2026-12-05'; render();
+    ok(document.getElementById('main').textContent.includes('この日は、一部の券種だけ軸ありのレースに買い目がありません。'));
+    n45.demo = n45Demo; n45.date = null;
+  });
+  await t('合格後 R2-L3：上の帯の「主な券種と違う決め方」は schemes から作る（固定の文にしない）', () => {
+    const o = JSON.parse(n45Text);
+    eq(otherRulesText(o), '馬単は条件なしで軸を決めます（券種ごとの決め方は各レースの券種の欄に）。');
+    o.schemes.umaren.axis_rule = 'q70-G0';
+    eq(otherRulesText(o), '馬連・馬単は条件なしで軸を決めます（券種ごとの決め方は各レースの券種の欄に）。');
+    o.schemes.sanrenpuku.axis_rule = 'q70-G2';
+    eq(otherRulesText(o), '馬連・馬単は条件なしで軸を決めます。三連複は状態とレースの形の条件ありで軸を決めます（券種ごとの決め方は各レースの券種の欄に）。');
+    const p = JSON.parse(n45Text);
+    p.schemes.umatan.axis_rule = p.axis_rule.name;
+    eq(otherRulesText(p), 'どの券種も同じ決め方で軸を決めます（券種ごとの決め方は各レースの券種の欄に）。');
+    p.schemes.umaren.tau = 0.3;
+    eq(otherRulesText(p), '馬連は状態の条件あり・確率 30.00% 以上で軸を決めます（券種ごとの決め方は各レースの券種の欄に）。');
+    n45.demo = n45Demo; location.hash = '#/n45'; render();
+    ok(document.querySelector('.n45head .srcbar').textContent.includes(otherRulesText(n45Demo)));
+  });
+  await t('N45 2周目 N2：レースが無い予想でも undefined・NaN を出さない', () => {
+    const o = JSON.parse(n45Text); o.races = [];
+    ok(validateN45Text(JSON.stringify(o)).ok);
+    n45.demo = o; n45.date = null; location.hash = '#/n45'; render();
+    const txt = document.getElementById('main').textContent;
+    ok(txt.includes('この予想にはレースがありません。'));
+    ok(!/undefined|NaN/.test(txt));
+    n45.demo = n45Demo; n45.date = null; location.hash = '#/n45'; render();
+    ok(!/undefined|NaN/.test(document.getElementById('main').textContent));
+    for (const r of n45Demo.races) { location.hash = '#/n45/race/' + r.race_id; render(); ok(!/undefined|NaN/.test(document.getElementById('main').textContent), r.race_id); }
+  });
+  await t('N45 2周目 15-6(a)：v1 は取り込まない（文言）・保存済みの v1 は起動時に消す', () => {
+    const o = JSON.parse(n45Text); o.schema = 'keiba-n45/v1'; o.demo = false;
+    const text = JSON.stringify(o);
+    ok(isN45Text(text));                                    // V2 の取り込みに回さない
+    const r = saveN45(text); eq([r.ok, r.code, r.path], [false, 'E_OLD_SCHEMA', '$.schema']);
+    ok(N45_OLD_MSG.includes('n45_predict で作り直してください') && N45_OLD_MSG.includes('E_OLD_SCHEMA $.schema'));
+    try {
+      localStorage.setItem(N45_KEY, JSON.stringify({ imported_at: 'x', data: o }));
+      const l = loadN45(); eq([l.file, l.removed, l.old], [null, 0, 1]); eq(localStorage.getItem(N45_KEY), null);
+    } finally { clearN45(); }
+  });
+  // N1：本物の index.html を幅 320・375・768px の枠（iframe）で開き、ヘッダーのタブの見た目を getComputedStyle で確かめる
+  for (const w of [320, 375, 768]) {
+    await t(`N45 2周目 N1（幅 ${w}px）：既存の 3 つのタブの見た目は N45 追加前と同じ・N45 のタブは小さく 2 行・nav は横にはみ出さない`, async () => {
+      const f = document.createElement('iframe');
+      f.style.width = w + 'px'; f.style.height = '200px'; f.style.border = '0';
+      const loaded = new Promise((res) => { f.onload = res; });
+      f.src = './index.html#/races';
+      document.body.append(f);
+      try {
+        await loaded;
+        const doc = f.contentDocument; const win = f.contentWindow;
+        for (let i = 0; i < 50 && doc.styleSheets.length === 0; i++) await new Promise((r) => setTimeout(r, 20));
+        const nav = doc.querySelector('nav');
+        for (const href of ['#/races', '#/stats', '#/import']) {
+          const a = nav.querySelector(`a[href="${href}"]`); const cs = win.getComputedStyle(a);
+          eq([cs.fontSize, cs.paddingTop, cs.paddingBottom, cs.paddingLeft, cs.paddingRight, cs.fontWeight, cs.whiteSpace, cs.minHeight, cs.flexGrow, cs.borderBottomWidth],
+            ['16px', '10px', '10px', '4px', '4px', '600', 'normal', '44px', '1', '3px'], href);
+          const rg = doc.createRange(); rg.selectNodeContents(a);
+          eq(new Set([...rg.getClientRects()].map((x) => Math.round(x.top))).size, 1, href + ' が 1 行');
+        }
+        const n = nav.querySelector('a[href="#/n45"]'); const ns = win.getComputedStyle(n);
+        eq([ns.fontSize, ns.flexGrow, n.getAttribute('aria-label')], ['12px', '0', '4・5番人気']);
+        ok(n.getBoundingClientRect().width >= 44, 'N45 のタブの幅 ≥ 44px');
+        ok(Math.abs(n.getBoundingClientRect().height - nav.querySelector('a[href="#/races"]').getBoundingClientRect().height) <= 1, '高さが同じ');
+        ok(nav.scrollWidth <= nav.clientWidth, 'nav が横にはみ出さない');
+        ok(doc.documentElement.scrollWidth <= w, '横スクロールなし');
+      } finally { f.remove(); }
+    });
+  }
+  await t('N45 2周目 N6：消すボタンの文に 4・5番人気の予想も含む', () => {
+    location.hash = '#/import'; render();
+    ok(document.getElementById('main').textContent.includes('すべての予想と成績ファイルを端末から消す（実戦の記録・4・5番人気の予想も）'));
+  });
+  await t('N45：既存の「レース」画面はそのまま動く', () => {
+    state.demo = demo; state.files = []; state.useDemo = true; location.hash = '#/races'; render();
+    ok(document.querySelectorAll('#main .racecard').length > 0);
+  });
+  try { if (savedN45 === null) localStorage.removeItem(N45_KEY); else localStorage.setItem(N45_KEY, savedN45); } catch (e) { /* 何もしない */ }
+
   // 6. ソースの約束
+  const n45Src = await (await fetch('./js/n45.js', { cache: 'no-cache' })).text();
+  await t('N45：n45.js は innerHTML を使わず、fetch はデモの読み込みだけ', () => {
+    ok(!/innerHTML|insertAdjacentHTML|outerHTML|XMLHttpRequest|sendBeacon|WebSocket/.test(n45Src));
+    eq((n45Src.match(/fetch\(/g) || []).length, 1);
+    ok(n45Src.includes("fetch('./data/demo-n45.json'"));
+  });
   const appSrc = await (await fetch('./js/app.js', { cache: 'no-cache' })).text();
   const storeSrc = await (await fetch('./js/store.js', { cache: 'no-cache' })).text();
   await t('innerHTML / insertAdjacentHTML を使っていない', () => ok(!/innerHTML|insertAdjacentHTML|outerHTML/.test(appSrc + storeSrc)));
