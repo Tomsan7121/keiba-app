@@ -4,6 +4,7 @@ import { loadFiles, clearAll, prepareImport, commitImport, saveFiles, MAX_FILES,
   loadRecord, saveRecord, clearRecord, isRecordText } from './store.js';
 import { BET_TYPES, METHODS, methodsFor, maxAxis, combos, allocate, payoutYen } from './bets.js';
 import { summarizeRecord, byDay, REC_BETS, REC_SEGMENTS, FEW_RACES, inPlace, verLabel, versionsOf, filterByVersion, dayVersion } from './record.js';
+import { isBundleText, prepareBundle, commitBundle, bundleDoneMessage, bundleErrorMessage, BUNDLE_MAX_BYTES } from './bundle.js';
 import { n45, viewN45, viewN45Race, isN45Text, saveN45, loadN45, clearN45, loadN45Demo, validateN45Text, N45_OLD_MSG, N45_OLD_REMOVED } from './n45.js';
 
 export const VENUE = { '01': '札幌', '02': '函館', '03': '福島', '04': '新潟', '05': '東京', '06': '中山', '07': '中京', '08': '京都', '09': '阪神', '10': '小倉' };
@@ -707,8 +708,31 @@ function viewImport(root) {
     const f = input.files && input.files[0];
     if (!f) return;
     msg.textContent = '';
-    if (f.size > 5000000) { msg.textContent = '受け付けませんでした：E_SIZE（ファイルが大きすぎます）'; return; }
+    if (f.size > BUNDLE_MAX_BYTES) { msg.textContent = '受け付けませんでした：E_SIZE（ファイルが大きすぎます）'; return; }
     const text = await f.text();
+    if (isBundleText(text)) {
+      // 1 つにまとめた予想（cli predict_all が出す yosou_all_….json）。両方の部分が検査に通ったときだけ保存する
+      const pb = await prepareBundle(text, state.files);
+      if (pb.status === 'invalid') { msg.textContent = bundleErrorMessage(pb); input.value = ''; return; }
+      const v2 = pb.v2;
+      if (v2 && v2.status === 'ready') {
+        if (v2.replaces.length && !window.confirm('同じ日付の予想（レース・V2）がすでにあります。新しいファイルで置き換えますか？')) { msg.textContent = '取り込みをやめました。何も保存していません。'; input.value = ''; return; }
+        if (v2.overLimit && !window.confirm(`保存できるのは ${MAX_FILES} ファイルまでです。いちばん古い日付のものを消して取り込みますか？`)) { msg.textContent = '取り込みをやめました。何も保存していません。'; input.value = ''; return; }
+      }
+      if (pb.n45Text !== null && n45.file && !window.confirm('今ある「4・5番人気」の予想を、このファイルで置き換えますか？')) { msg.textContent = '取り込みをやめました。何も保存していません。'; input.value = ''; return; }
+      try {
+        const r = commitBundle(state.files, pb);
+        state.files = r.files;
+        if (v2 && v2.status === 'ready') state.useDemo = false;
+        if (r.n45file) { n45.file = r.n45file; n45.useDemo = false; }
+        state.flash = bundleDoneMessage(pb);
+        render();
+      } catch (e) {
+        msg.textContent = '保存できませんでした（何も保存していません）：' + e.message;
+      }
+      return;
+    }
+    if (f.size > 5000000) { msg.textContent = '受け付けませんでした：E_SIZE（ファイルが大きすぎます）'; return; }
     if (isN45Text(text)) {
       // 「4・5番人気」の予想（cli n45_predict が出す yosou_n45_….json）。最新の 1 件だけを端末に保存する
       const v = validateN45Text(text);
@@ -775,7 +799,8 @@ function viewImport(root) {
     }
     input.value = '';
   });
-  root.append(el('label', { class: 'filebtn', for: 'file' }, 'ファイルを選ぶ（yosou_….json・yosou_n45_….json・stats_….json・record.json）'), input, msg);
+  root.append(el('p', { class: 'muted' }, 'ふだんは 1 つにまとめた予想ファイル（yosou_all_日付.json）を選ぶと、「レース」と「4・5番人気」の両方に 1 回で入ります。どちらかの部分が検査に通らないときは何も保存しません。別々のファイル（yosou_v2_….json・yosou_n45_….json）も今までどおり取り込めます。'));
+  root.append(el('label', { class: 'filebtn', for: 'file' }, 'ファイルを選ぶ（yosou_all_….json・yosou_….json・yosou_n45_….json・stats_….json・record.json）'), input, msg);
   root.append(el('h3', {}, `保存済み（${state.files.length} / ${MAX_FILES}）`));
   const ul = el('ul', { class: 'files' });
   for (const f of state.files) {

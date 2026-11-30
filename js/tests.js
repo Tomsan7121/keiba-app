@@ -6,6 +6,7 @@ import { KEY, loadFiles, prepareImport, commitImport, sha256Hex, MAX_FILES, STAT
 import { n45, validateN45Text, saveN45, loadN45, clearN45, isN45Text, recoveryNote, diffNote, hitsNote, ciText, condLine, pctN,
   N45_OLD_MSG, PERIOD_NOTE, otherRulesText, anyBuy } from './n45.js';
 import { el, pct, render, state, ITEM_LABEL, budgetOf, demoRecordOf, raceName, statsSource, statsVersionMismatch } from './app.js';
+import { isBundleText, validateBundleText, partTexts, prepareBundle, commitBundle, bundleDoneMessage, bundleErrorMessage } from './bundle.js';
 import { summarizeRecord, inPlace, verLabel, dayVersion, versionsOf, filterByVersion } from './record.js';
 
 const results = [];
@@ -1032,6 +1033,110 @@ async function main() {
   await t('N45：既存の「レース」画面はそのまま動く', () => {
     state.demo = demo; state.files = []; state.useDemo = true; location.hash = '#/races'; render();
     ok(document.querySelectorAll('#main .racecard').length > 0);
+  });
+  // ---- 1 つにまとめた予想（keiba-bundle/v1）。フィクスチャは架空のデモだけ（pipeline/tests/test_bundle.py と同じ作り方）
+  const bxV2 = demoText;
+  const bxDay = [...new Set(JSON.parse(bxV2).races.map((r) => r.date))].sort()[0];
+  const bxN45 = (() => {
+    const o = JSON.parse(n45Text);
+    const first = [...new Set(o.races.map((r) => r.date))].sort()[0];
+    o.races = o.races.filter((r) => r.date === first).map((r) => ({ ...r, date: bxDay }));
+    o.demo = false;
+    return JSON.stringify(o);
+  })();
+  const BXGEN = '2099-11-13T21:00:00+09:00';
+  const mkBundle = (v2, n4, reasons = {}) => `{"schema":"keiba-bundle/v1","date":${JSON.stringify(bxDay)},"generated_at":${JSON.stringify(BXGEN)},"parts":{"v2":${v2 || 'null'},"n45":${n4 || 'null'}},"reasons":${JSON.stringify({ v2: v2 ? null : (reasons.v2 || 'この日の予想がありません'), n45: n4 ? null : (reasons.n45 || 'この日の予想がありません') })}}`;
+  const bxText = mkBundle(bxV2, bxN45);
+  const bxMut = (fn) => { const o = JSON.parse(bxText); fn(o); const v = validateBundleText(JSON.stringify(o)); return [v.code, v.path]; };
+  await t('まとめ：正しい bundle は通り、parts は単独ファイルの文字列とまったく同じ', () => {
+    eq(isBundleText(bxText), true); eq(isN45Text(bxText), false); eq(isStatsText(bxText), false);
+    const v = validateBundleText(bxText); ok(v.ok, `${v.code} ${v.path}`);
+    ok(v.texts.v2 === bxV2 && v.texts.n45 === bxN45);
+    const o = JSON.parse(bxText);
+    const pretty = JSON.stringify({ reasons: o.reasons, parts: { n45: o.parts.n45, v2: o.parts.v2 }, generated_at: BXGEN, date: bxDay, schema: 'keiba-bundle/v1' }, null, 2);
+    const vp = validateBundleText(pretty); ok(vp.ok, `${vp.code} ${vp.path}`);
+    eq(JSON.parse(vp.texts.v2), JSON.parse(bxV2)); eq(JSON.parse(partTexts(pretty).n45), JSON.parse(bxN45));
+  });
+  await t('まとめ：片方が null（理由つき）・null の理由なし・両方 null・形の違い（Python と同じコード・場所）', () => {
+    const one = validateBundleText(mkBundle(bxV2, null, { n45: 'この日は対象レースがありません' })); ok(one.ok); eq(one.texts.n45, null);
+    ok(validateBundleText(mkBundle(null, bxN45)).ok);
+    eq(bxMut((o) => { o.parts.n45 = null; }), ['E_FIELD', '$.reasons.n45']);
+    eq(bxMut((o) => { o.parts.n45 = null; o.reasons.n45 = '  '; }), ['E_FIELD', '$.reasons.n45']);
+    eq(bxMut((o) => { o.reasons.v2 = 'x'; }), ['E_FIELD', '$.reasons.v2']);
+    eq(bxMut((o) => { o.parts = { v2: null, n45: null }; o.reasons = { v2: 'a', n45: 'b' }; }), ['E_FIELD', '$.parts']);
+    eq(bxMut((o) => { o.parts.n45 = [1]; }), ['E_FIELD', '$.parts.n45']);
+    eq(bxMut((o) => { o.parts.v3 = null; }), ['E_FIELD', '$.parts']);
+    eq(bxMut((o) => { o.schema = 'keiba-bundle/v2'; }), ['E_SCHEMA', '$.schema']);
+    eq([validateBundleText(bxText.slice(0, bxText.length >> 1)).code, validateBundleText('[]').path], ['E_PARSE', '$']);
+    eq(bxMut((o) => { o.extra = 1; }), ['E_FIELD', '$.extra']);
+    eq(bxMut((o) => { o.date = '2099-02-30'; }), ['E_FIELD', '$.date']);
+    eq(bxMut((o) => { o.generated_at = 'x'; }), ['E_FIELD', '$.generated_at']);
+    eq(bxMut((o) => { o.date = '2099-11-15'; }), ['E_DATE', '$.parts.v2.races[0].date']);
+    eq(validateBundleText(mkBundle(null, n45Text.replace('"demo":true', '"demo":false'))).code, 'E_DATE');
+  });
+  await t('まとめ：壊れた部分は、どちらの部分か（v2／n45）とコード・場所を返す', () => {
+    const v2 = bxMut((o) => { delete o.parts.v2.threshold; }); ok(v2[1].startsWith('$.parts.v2'), v2.join(' '));
+    const n4 = bxMut((o) => { o.parts.n45.races.find((x) => x.group === 'skip').group = 'main'; });
+    ok(n4[0] === 'E_AXIS' && n4[1].startsWith('$.parts.n45.races['), n4.join(' '));
+    eq(bxMut((o) => { o.parts.n45.schema = 'keiba-n45/v1'; }), ['E_OLD_SCHEMA', '$.parts.n45.schema']);
+    const o = JSON.parse(bxText); o.parts.n45.races.find((x) => x.group === 'skip').group = 'main';
+    const v = validateBundleText(JSON.stringify(o)); eq(v.part, 'n45');
+    ok(bundleErrorMessage({ ...v }).includes('4・5番人気（n45）の部分が検査に通りません（E_AXIS・場所 $.parts.n45.races['));
+  });
+  await t('まとめ：取り込んだあとの保存内容は、2 つを別々に取り込んだときと同じ／片方でも通らなければ何も保存しない', async () => {
+    const keep = Object.fromEntries([KEY, N45_KEY].map((k) => [k, localStorage.getItem(k)]));
+    const keepState = { files: state.files, file: n45.file };
+    const snap = () => {
+      const fs = JSON.parse(localStorage.getItem(KEY) || '[]').map((f) => ({ ...f, imported_at: 'T' }));
+      const n = JSON.parse(localStorage.getItem(N45_KEY) || 'null');
+      return JSON.stringify([fs, n && { ...n, imported_at: 'T' }]);
+    };
+    try {
+      // 別々に取り込む（今の流れ）
+      localStorage.removeItem(KEY); localStorage.removeItem(N45_KEY);
+      const p = await prepareImport(bxV2, []); eq(p.status, 'ready');
+      commitImport([], p); ok(saveN45(bxN45).ok);
+      const separate = snap();
+      // まとめて取り込む
+      localStorage.removeItem(KEY); localStorage.removeItem(N45_KEY);
+      const pb = await prepareBundle(bxText, []); eq(pb.status, 'ready');
+      const r = commitBundle([], pb); eq(r.files.length, 1); ok(r.n45file);
+      eq(snap(), separate);
+      eq(bundleDoneMessage(pb).startsWith('レース（V2）と 4・5番人気の両方を取り込みました'), true);
+      // 2 回目：V2 は重複（今と同じ判定）、N45 は 1 件だけの入れ替え
+      const pb2 = await prepareBundle(bxText, r.files); eq(pb2.v2.status, 'duplicate');
+      commitBundle(r.files, pb2); eq(snap(), separate);
+      // 置き換え・上限の判定も V2 の今の流れと同じ
+      const other = JSON.parse(bxV2); other.generated_at = '2099-11-13T22:00:00+09:00';
+      const pb3 = await prepareBundle(mkBundle(JSON.stringify(other), bxN45), r.files);
+      const p3 = await prepareImport(JSON.stringify(other), r.files);
+      eq([pb3.v2.replaces, pb3.v2.overLimit], [p3.replaces, p3.overLimit]);
+      // 片方が壊れている → 何も保存しない（前のデータが残る）
+      const before = snap();
+      const bad = JSON.parse(bxText); bad.parts.n45.races.find((x) => x.group === 'skip').group = 'main';
+      const pbBad = await prepareBundle(JSON.stringify(bad), r.files); eq([pbBad.status, pbBad.part], ['invalid', 'n45']);
+      const badV2 = JSON.parse(bxText); delete badV2.parts.v2.threshold;
+      const pbBad2 = await prepareBundle(JSON.stringify(badV2), r.files); eq([pbBad2.status, pbBad2.part], ['invalid', 'v2']);
+      const demoN = JSON.parse(bxText); demoN.parts.n45.demo = true;
+      eq((await prepareBundle(JSON.stringify(demoN), r.files)).path, '$.parts.n45.demo');
+      eq(snap(), before);
+      // 保存の途中で失敗したら前に戻す（V2 だけ残さない）
+      localStorage.removeItem(KEY); localStorage.removeItem(N45_KEY);
+      const pbx = await prepareBundle(bxText, []);
+      pbx.n45Text = n45Text;   // demo=true は saveN45 が断る → 途中で失敗
+      let threw = false;
+      try { commitBundle([], pbx); } catch (e) { threw = true; }
+      ok(threw); eq(localStorage.getItem(KEY), null); eq(localStorage.getItem(N45_KEY), null);
+    } finally {
+      for (const [k, v] of Object.entries(keep)) { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); }
+      state.files = keepState.files; n45.file = keepState.file;
+    }
+  });
+  await t('まとめ：取り込みの画面に yosou_all_ の説明がある・別々のファイルの取り込みも残る', () => {
+    location.hash = '#/import'; render();
+    const txt = document.getElementById('main').textContent;
+    ok(txt.includes('yosou_all_日付.json') && txt.includes('「レース」と「4・5番人気」の両方に 1 回で入ります'));
+    ok(txt.includes('別々のファイル（yosou_v2_….json・yosou_n45_….json）も今までどおり取り込めます'));
   });
   try { if (savedN45 === null) localStorage.removeItem(N45_KEY); else localStorage.setItem(N45_KEY, savedN45); } catch (e) { /* 何もしない */ }
 
